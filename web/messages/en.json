@@ -1044,6 +1044,7 @@
 	"shell_nav_tasks": "Tasks",
 	"composer_draft_restored": "Draft restored",
 	"composer_draft_clear": "Clear",
+	"shell_nav_projects_count_title": "Active projects",
 	"shell_nav_tasks_count_title": "Open tasks assigned to you",
 	"shell_nav_tickets": "Tickets",
 	"shell_nav_chat": "Chat",

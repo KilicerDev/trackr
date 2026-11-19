@@ -11,7 +11,7 @@
 
 	type LayoutShape = {
 		taskCount?: number;
-		projects?: { id: string; key: string; name: string; color: string }[];
+		projects?: { id: string; key: string; name: string; color: string; status?: string }[];
 		capabilities?: CapabilityManifest;
 	};
 	type NavItem = {
@@ -26,6 +26,9 @@
 
 	const taskCount = $derived((page.data as LayoutShape).taskCount ?? 0);
 	const projectList = $derived((page.data as LayoutShape).projects ?? []);
+	// Sidebar Projects counter: only projects in progress — completed,
+	// cancelled, paused etc. stay in the list but aren't "current work".
+	const activeProjectCount = $derived(projectList.filter((p) => p.status === 'active').length);
 	// Surface visibility comes from the server-computed capability manifest —
 	// the single source shared with the settings page and the mobile app.
 	const surfaces = $derived((page.data as LayoutShape).capabilities?.surfaces);
@@ -50,7 +53,8 @@
 			label: m.shell_nav_projects(),
 			icon: 'folder',
 			href: '/projects',
-			count: projectList.length
+			count: activeProjectCount,
+			countTitle: m.shell_nav_projects_count_title()
 		},
 		{
 			key: 'tasks',
