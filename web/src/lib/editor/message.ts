@@ -11,6 +11,7 @@
 
 import StarterKit from '@tiptap/starter-kit';
 import { EditorLink, LINK_OPTIONS } from './link';
+import { InlineCodeMark, InlineCodeTicks, codeSpansToMarks } from './inline-code';
 import { Node, type Extensions } from '@tiptap/core';
 import {
 	MarkdownSerializer,
@@ -140,10 +141,15 @@ export function messageSchemaExtensions(opts: MessageSchemaOptions = {}): Extens
 	return [
 		// StarterKit v3 bundles Link; it's switched off there in favour of the
 		// shared non-inclusive EditorLink (see link.ts).
+		// StarterKit's `code` mark is swapped for one without the backtick input
+		// rule: inline code stays literal `ticks` while editing (inline-code.ts).
 		StarterKit.configure({
 			heading: flavor === 'document' ? { levels: [1, 2, 3] } : false,
-			link: false
+			link: false,
+			code: false
 		}),
+		InlineCodeMark,
+		InlineCodeTicks,
 		EditorLink.configure({ ...LINK_OPTIONS, openOnClick: false }),
 		// Entity refs ride the same gate: surfaces without mentions (descriptions)
 		// don't parse either token server-side, so neither node belongs there.
@@ -214,7 +220,9 @@ const serializer = new MarkdownSerializer(
 /** Serialize an editor doc to the stored markdown string. */
 export function docToMarkdown(doc: PMNode): string {
 	// `tightLists`: no blank lines between items — matches how chat lists read.
-	return serializer.serialize(doc, { tightLists: true }).trim();
+	// Typed `…` spans become code marks first, so they're written as inline
+	// code (not escaped backticks) with nothing escaped inside.
+	return serializer.serialize(codeSpansToMarks(doc), { tightLists: true }).trim();
 }
 
 // ─── Markdown → editor HTML ──────────────────────────────────────────────────
@@ -226,6 +234,11 @@ mdParser.use({
 	renderer: {
 		html(token) {
 			return escAttr(token.text ?? token.raw ?? '').replaceAll('\n', '<br>');
+		},
+		// Inline code is edited as literal backtick text (see inline-code.ts),
+		// so hydrate it exactly as written instead of as a <code> element.
+		codespan(token) {
+			return escAttr(token.raw);
 		}
 	}
 });

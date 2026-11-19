@@ -562,6 +562,23 @@
 		border-radius: 5px;
 		padding: 0.08em 0.35em;
 	}
+	/* Typed `…` spans (decoration, see editor/inline-code.ts): code look, with
+	   the literal ticks dimmed — brighter while the caret is inside. Applied
+	   per text piece, so no padding/border that would break up the span. */
+	.rt :global(.rt-content .rt-code) {
+		font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+		font-size: 0.9em;
+		background: var(--color-surface-2, rgba(127, 127, 127, 0.15));
+		border-radius: 4px;
+	}
+	.rt :global(.rt-content .rt-code-tick) {
+		color: var(--color-text-4);
+		transition: color 120ms;
+	}
+	.rt :global(.rt-content .rt-code-active .rt-code-tick),
+	.rt :global(.rt-content .rt-code-active.rt-code-tick) {
+		color: var(--color-text-3);
+	}
 	.rt :global(.rt-content pre) {
 		margin: 0.35em 0;
 		padding: 0.6em 0.8em;
