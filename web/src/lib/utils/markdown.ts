@@ -17,9 +17,12 @@ import { REF_RE, plainifyRefs, type RefType } from './refs';
 /**
  * `chat`: message bubbles — no headings/tables (they render as plain text so a
  * stray `#` can't blow up a chat line), newlines are hard breaks.
+ * `comment`: task/ticket/project comments — like chat (a heading is just an
+ * emphasized line), but tables render: comments carry structured status
+ * reports often enough that a pipe grid as raw text is a bug.
  * `document`: descriptions — full block set including headings and tables.
  */
-export type MarkdownFlavor = 'chat' | 'document';
+export type MarkdownFlavor = 'chat' | 'comment' | 'document';
 
 export type MentionRef = { id: string; name: string };
 

@@ -1180,7 +1180,7 @@
 										<div
 											class="mt-1.5 ml-[30px] text-[14px] leading-relaxed whitespace-pre-wrap text-text"
 										>
-											<MentionText text={e.data} />
+											<MentionText text={e.data} flavor="comment" />
 										</div>
 										{#if e.files?.length}
 											<div class="mt-2 ml-[30px]">

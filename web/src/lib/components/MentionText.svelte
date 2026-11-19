@@ -17,8 +17,8 @@
 	interface Props {
 		text: string | null | undefined;
 		class?: string;
-		// `chat` (default): headings/tables render as plain text. `document`
-		// (descriptions): full block set.
+		// `chat` (default): headings/tables render as plain text. `comment`:
+		// chat plus tables. `document` (descriptions): full block set.
 		flavor?: MarkdownFlavor;
 	}
 	let { text, class: cls = '', flavor = 'chat' }: Props = $props();
@@ -100,7 +100,7 @@
 			</svelte:element>
 		{:else if tok.type === 'hr'}
 			<hr />
-		{:else if tok.type === 'table' && flavor === 'document'}
+		{:else if tok.type === 'table' && flavor !== 'chat'}
 			{@const table = asTable(tok)}
 			<div class="table-scroll">
 				<table>
@@ -242,6 +242,9 @@
 		margin: 0.55em 0;
 	}
 	.mdtext table {
+		/* Comment containers are pre-wrap; inside a table that would turn the
+		   template's whitespace between cells into stray text. */
+		white-space: normal;
 		border-collapse: collapse;
 		font-size: 0.95em;
 	}

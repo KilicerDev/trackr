@@ -582,7 +582,7 @@
 										<div
 											class="mt-1 text-[14px] leading-relaxed [overflow-wrap:anywhere] whitespace-pre-wrap text-text"
 										>
-											<MentionText text={item.body} />
+											<MentionText text={item.body} flavor="comment" />
 										</div>
 										{#if data.messageAttachments[item.id]?.length}
 											<div class="mt-2.5">

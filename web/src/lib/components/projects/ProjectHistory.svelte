@@ -374,7 +374,7 @@
 									<div
 										class="mt-1.5 rounded-xl rounded-tl-sm border border-border bg-surface p-3 text-[14px] leading-relaxed whitespace-pre-wrap text-text"
 									>
-										<MentionText text={e.body} />
+										<MentionText text={e.body} flavor="comment" />
 									</div>
 								{:else if e.type === 'task.assignee' || e.type === 'task.dependency'}
 									{@const label = e.type === 'task.assignee' ? userName : (ref: string) => ref}
