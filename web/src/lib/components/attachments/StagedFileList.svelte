@@ -14,20 +14,33 @@
 
 	let { files, onremove, disabled = false, variant = 'list' }: Props = $props();
 
-	// Object URLs for image previews, created lazily and revoked when their file
-	// leaves the staged set or the component unmounts — otherwise they leak.
-	const previews = new SvelteMap<File, string>();
+	// Object URLs for every staged file: images use theirs for the thumbnail, and
+	// all files use theirs so the name can be opened before the upload happens.
+	// Created lazily and revoked when their file leaves the staged set or the
+	// component unmounts — otherwise they leak.
+	const urls = new SvelteMap<File, string>();
 
-	// Reconcile previews with the current files: add new image files, drop gone ones.
+	const isImage = (f: File) => f.type.startsWith('image/') && f.type !== 'image/svg+xml';
+
+	// Types a browser can show in a tab without running anything. A blob URL is
+	// same-origin, so HTML/SVG/XML opened inline would execute in the app's
+	// origin; anything outside this list is downloaded under its own name.
+	const opensInline = (f: File) =>
+		isImage(f) ||
+		f.type === 'application/pdf' ||
+		f.type === 'text/plain' ||
+		f.type.startsWith('audio/') ||
+		f.type.startsWith('video/');
+
+	// Reconcile URLs with the current files: add new files, drop gone ones.
 	$effect(() => {
-		const wanted = files.filter((f) => f.type.startsWith('image/') && f.type !== 'image/svg+xml');
-		for (const file of wanted) {
-			if (!previews.has(file)) previews.set(file, URL.createObjectURL(file));
+		for (const file of files) {
+			if (!urls.has(file)) urls.set(file, URL.createObjectURL(file));
 		}
-		for (const [file, url] of [...previews]) {
-			if (!wanted.includes(file)) {
+		for (const [file, url] of [...urls]) {
+			if (!files.includes(file)) {
 				URL.revokeObjectURL(url);
-				previews.delete(file);
+				urls.delete(file);
 			}
 		}
 	});
@@ -35,7 +48,7 @@
 	// Revoke any remaining URLs on unmount (this effect reads nothing reactive, so
 	// its teardown runs only on destroy).
 	$effect(() => () => {
-		for (const url of previews.values()) URL.revokeObjectURL(url);
+		for (const url of urls.values()) URL.revokeObjectURL(url);
 	});
 </script>
 
@@ -43,12 +56,11 @@
 	<ul class="flex flex-wrap gap-1.5">
 		{#each files as file, i (file.name + file.size + i)}
 			<li
-				class="flex h-8 max-w-[260px] min-w-0 items-center gap-2 rounded-lg border border-border bg-surface-2/60 pr-0.5 pl-1"
-				title={file.name}
+				class="relative flex h-8 max-w-[260px] min-w-0 items-center gap-2 rounded-lg border border-border bg-surface-2/60 pr-0.5 pl-1 transition-colors hover:border-border-strong hover:bg-surface-2"
 			>
-				{#if previews.get(file)}
+				{#if isImage(file) && urls.get(file)}
 					<img
-						src={previews.get(file)}
+						src={urls.get(file)}
 						alt=""
 						class="h-6 w-6 shrink-0 rounded-md border border-border object-cover"
 					/>
@@ -59,14 +71,24 @@
 						<Icon name="file" size={13} />
 					</span>
 				{/if}
-				<span class="min-w-0 truncate text-[13px] leading-none text-text">{file.name}</span>
+				<!-- Stretched link: the whole chip opens the file; the remove button sits above it. -->
+				<a
+					href={urls.get(file)}
+					target={opensInline(file) ? '_blank' : undefined}
+					rel="noopener"
+					download={opensInline(file) ? undefined : file.name}
+					title={m.attach_open({ filename: file.name })}
+					class="min-w-0 truncate text-[13px] leading-none text-text after:absolute after:inset-0 after:rounded-lg"
+				>
+					{file.name}
+				</a>
 				<span class="shrink-0 text-[12px] leading-none text-text-4">{formatBytes(file.size)}</span>
 				<button
 					type="button"
 					{disabled}
 					onclick={() => onremove(i)}
 					aria-label={m.attach_remove_file({ filename: file.name })}
-					class="grid h-6 w-6 shrink-0 place-items-center rounded-md text-text-3 transition-colors hover:bg-surface-2 hover:text-text disabled:opacity-50"
+					class="relative grid h-6 w-6 shrink-0 place-items-center rounded-md text-text-3 transition-colors hover:bg-border hover:text-text disabled:opacity-50"
 				>
 					<Icon name="x" size={12} />
 				</button>
@@ -76,22 +98,34 @@
 {:else if files.length}
 	<ul class="flex flex-col gap-1.5">
 		{#each files as file, i (file.name + file.size + i)}
-			<li class="flex items-center gap-2.5 rounded-lg border border-border bg-surface px-2 py-1.5">
-				{#if previews.get(file)}
+			<li
+				class="group relative flex items-center gap-2.5 rounded-lg border border-border bg-surface px-2 py-1.5 transition-colors hover:border-border-strong hover:bg-surface-2"
+			>
+				{#if isImage(file) && urls.get(file)}
 					<img
-						src={previews.get(file)}
+						src={urls.get(file)}
 						alt=""
 						class="h-8 w-8 shrink-0 rounded-md border border-border object-cover"
 					/>
 				{:else}
 					<span
-						class="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-surface-2 text-text-3"
+						class="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-surface-2 text-text-3 group-hover:bg-surface"
 					>
 						<Icon name="file" size={16} />
 					</span>
 				{/if}
 				<div class="min-w-0 flex-1">
-					<div class="truncate text-[14px] text-text">{file.name}</div>
+					<!-- Stretched link: the whole row opens the file; the remove button sits above it. -->
+					<a
+						href={urls.get(file)}
+						target={opensInline(file) ? '_blank' : undefined}
+						rel="noopener"
+						download={opensInline(file) ? undefined : file.name}
+						title={m.attach_open({ filename: file.name })}
+						class="block truncate text-[14px] text-text group-hover:underline after:absolute after:inset-0 after:rounded-lg"
+					>
+						{file.name}
+					</a>
 					<div class="text-[12px] text-text-3">{formatBytes(file.size)}</div>
 				</div>
 				<button
@@ -99,7 +133,7 @@
 					{disabled}
 					onclick={() => onremove(i)}
 					aria-label={m.attach_remove_file({ filename: file.name })}
-					class="grid h-7 w-7 place-items-center rounded-md text-text-3 transition-colors hover:bg-surface-2 hover:text-text disabled:opacity-50"
+					class="relative grid h-7 w-7 place-items-center rounded-md text-text-3 transition-colors hover:bg-border hover:text-text disabled:opacity-50"
 				>
 					<Icon name="x" size={14} />
 				</button>
