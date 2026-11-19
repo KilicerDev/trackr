@@ -31,10 +31,11 @@
 	--color-status-done: #7fc8a9;
 
 	/* Brand button shadows. Tailwind v4 emits each @theme var as both a
-       utility (shadow-btn / shadow-btn-lg) and a var(--shadow-btn*). */
-	--shadow-btn: 0 1px 0 rgba(255, 255, 255, 0.18) inset, 0 4px 12px rgba(239, 122, 109, 0.25);
-	--shadow-btn-lg:
-		0 1px 0 rgba(255, 255, 255, 0.18) inset, 0 6px 18px -4px rgba(239, 122, 109, 0.35);
+       utility (shadow-btn / shadow-btn-lg) and a var(--shadow-btn*).
+       Flat on purpose: just the top-edge highlight that badges carry
+       (--shadow-edge), no coral glow, so solid accent elements match. */
+	--shadow-btn: 0 1px 0 rgba(255, 255, 255, 0.18) inset;
+	--shadow-btn-lg: 0 1px 0 rgba(255, 255, 255, 0.18) inset;
 
 	/* Surface shadows. Aliased to runtime --shadow-elev* tokens so the generated
 	   utilities track the light/dark theme instead of Tailwind's defaults.
