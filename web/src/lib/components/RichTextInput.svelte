@@ -562,22 +562,42 @@
 		border-radius: 5px;
 		padding: 0.08em 0.35em;
 	}
-	/* Typed `…` spans (decoration, see editor/inline-code.ts): code look, with
-	   the literal ticks dimmed — brighter while the caret is inside. Applied
-	   per text piece, so no padding/border that would break up the span. */
+	/* Typed `…` spans (decoration, see editor/inline-code.ts). Resting: the
+	   ticks are hidden and the content looks like rendered inline code (same
+	   box as `.rt-content code`). While the editor is focused and the caret is
+	   in/at the span, the ticks show inside one continuous box. */
 	.rt :global(.rt-content .rt-code) {
 		font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
 		font-size: 0.9em;
 		background: var(--color-surface-2, rgba(127, 127, 127, 0.15));
-		border-radius: 4px;
+		border: 1px solid var(--color-border);
+	}
+	.rt :global(.rt-content .rt-code-inner) {
+		border-radius: 5px;
+		padding: 0.08em 0.35em;
 	}
 	.rt :global(.rt-content .rt-code-tick) {
+		display: none;
 		color: var(--color-text-4);
-		transition: color 120ms;
 	}
-	.rt :global(.rt-content .rt-code-active .rt-code-tick),
-	.rt :global(.rt-content .rt-code-active.rt-code-tick) {
-		color: var(--color-text-3);
+	.rt :global(.rt-content.ProseMirror-focused .rt-code-tick.rt-code-active) {
+		display: inline;
+	}
+	.rt :global(.rt-content.ProseMirror-focused .rt-code-inner.rt-code-active) {
+		border-left: none;
+		border-right: none;
+		border-radius: 0;
+		padding-inline: 0;
+	}
+	.rt :global(.rt-content.ProseMirror-focused .rt-code-open.rt-code-active) {
+		border-right: none;
+		border-radius: 5px 0 0 5px;
+		padding: 0.08em 0 0.08em 0.35em;
+	}
+	.rt :global(.rt-content.ProseMirror-focused .rt-code-close.rt-code-active) {
+		border-left: none;
+		border-radius: 0 5px 5px 0;
+		padding: 0.08em 0.35em 0.08em 0;
 	}
 	.rt :global(.rt-content pre) {
 		margin: 0.35em 0;

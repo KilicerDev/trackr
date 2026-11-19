@@ -1,9 +1,11 @@
 // Inline code in the message editor (descriptions, comments, replies).
 //
-// Backticks are plain, editable characters in the editor — never a hidden
-// mark the caret can get stuck in. A decoration styles each complete
-// `…` span as code (ticks dimmed, brighter while the caret is inside), so
-// what you see is exactly what you typed. On save, `codeSpansToMarks` turns
+// Backticks are plain, editable characters in the editor — never a mark the
+// caret can get stuck in. A decoration styles each complete `…` span as code;
+// its ticks are only shown while the editor is focused and the caret is in or
+// at the edge of that span (T3-style), otherwise it reads like the rendered
+// text. The ticks are still there, so editing them is just editing text.
+// On save, `codeSpansToMarks` turns
 // those spans into real `code` marks so the markdown serializer writes them
 // with correct fences and no escaping inside; on load, codespans are hydrated
 // back to literal backtick text (see markdownToEditorHtml).
@@ -138,15 +140,21 @@ export const InlineCodeMark = Mark.create({
 	}
 });
 
+// Three non-overlapping pieces per span (opening ticks, content, closing
+// ticks), so CSS can draw one continuous box whether or not the ticks show.
+// `rt-code-active`: the selection is inside or touching the span — the CSS
+// reveals the ticks only then, and only while the editor has focus.
 function decorate(state: EditorState): DecorationSet {
 	const { from: selFrom, to: selTo } = state.selection;
 	const decos: Decoration[] = [];
 	for (const s of docCodeSpans(state.doc)) {
-		const active = selFrom >= s.from && selTo <= s.to;
+		const active = selFrom >= s.from && selTo <= s.to ? ' rt-code-active' : '';
+		const inner = s.from + s.ticks;
+		const closing = s.to - s.ticks;
 		decos.push(
-			Decoration.inline(s.from, s.to, { class: active ? 'rt-code rt-code-active' : 'rt-code' }),
-			Decoration.inline(s.from, s.from + s.ticks, { class: 'rt-code-tick' }),
-			Decoration.inline(s.to - s.ticks, s.to, { class: 'rt-code-tick' })
+			Decoration.inline(s.from, inner, { class: `rt-code rt-code-tick rt-code-open${active}` }),
+			Decoration.inline(inner, closing, { class: `rt-code rt-code-inner${active}` }),
+			Decoration.inline(closing, s.to, { class: `rt-code rt-code-tick rt-code-close${active}` })
 		);
 	}
 	return DecorationSet.create(state.doc, decos);
