@@ -1137,6 +1137,8 @@
 	"tasks_add_tag": "Tag hinzufügen",
 	"tasks_add_tags": "Tags hinzufügen",
 	"tasks_add_task": "Aufgabe hinzufügen",
+	"tasks_collapse_column": "Spalte einklappen",
+	"tasks_expand_column": "{name} ausklappen",
 	"tasks_add_to_week_no_date": "Ohne Datum zu meiner Woche hinzufügen",
 	"tasks_all_tasks": "Alle Aufgaben",
 	"tasks_prerequisites": "Voraussetzungen",

@@ -1260,6 +1260,8 @@
 	"tasks_add_tag": "Add tag",
 	"tasks_add_tags": "Add tags",
 	"tasks_add_task": "Add task",
+	"tasks_collapse_column": "Collapse column",
+	"tasks_expand_column": "Expand {name}",
 	"tasks_add_to_week_no_date": "Add to my week without a date",
 	"tasks_all_tasks": "All tasks",
 	"tasks_assign_to_placeholder": "Assign to…",

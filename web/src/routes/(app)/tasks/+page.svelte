@@ -36,6 +36,8 @@
 		// Collapsed group/column ids per grouping mode (see readCollapsed).
 		listCollapsed?: Record<string, string[]>;
 		boardCollapsed?: Record<string, string[]>;
+		// Board columns folded into a narrow vertical strip, per grouping.
+		boardFolded?: Record<string, string[]>;
 		savedViews?: SavedViewEntry<TasksViewConfig>[];
 	};
 	type TasksViewConfig = {
@@ -267,6 +269,7 @@
 		sort={boardSort}
 		persistKey="tasks"
 		initialCollapsed={saved.boardCollapsed}
+		initialFolded={saved.boardFolded}
 		{sub}
 		onSelect={(t) => (manualSelectedId = t.id)}
 		onAddInProject={(pid, statusId) => openCreate({ project: pid, status: statusId })}

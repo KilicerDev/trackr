@@ -34,6 +34,8 @@
 		// Server-persisted snapshot of collapsed ids per grouping, used as the
 		// SSR/first-paint fallback when localStorage isn't available yet.
 		initialCollapsed?: Record<string, string[]>;
+		// Same, for columns folded into a narrow vertical strip.
+		initialFolded?: Record<string, string[]>;
 	}
 	let {
 		tasks,
@@ -43,7 +45,8 @@
 		onSelect,
 		onAddInProject,
 		persistKey,
-		initialCollapsed
+		initialCollapsed,
+		initialFolded
 	}: Props = $props();
 
 	interface ColumnDef {
@@ -127,13 +130,26 @@
 	const loadExpanded = () =>
 		persistKey ? readCollapsed(persistKey, 'boardExpanded', group) : new Set<string>();
 	let expanded = $state(loadExpanded());
+	// Whole columns folded into a narrow strip with a vertical header; keyed
+	// by column key, so remembered per grouping like the sub-groups above.
+	const loadFolded = () =>
+		persistKey ? readCollapsed(persistKey, 'boardFolded', group, initialFolded) : new Set<string>();
+	let folded = $state(loadFolded());
 	// Re-hydrate when the grouping changes — each grouping mode has its own
 	// key namespace and its own remembered set. (The mount run just re-reads
 	// the same initial value.)
 	$effect(() => {
 		collapsed = loadCollapsed();
 		expanded = loadExpanded();
+		folded = loadFolded();
 	});
+	function toggleFold(col: ColumnDef) {
+		const n = new Set(
+			folded.has(col.key) ? [...folded].filter((k) => k !== col.key) : [...folded, col.key]
+		);
+		folded = n;
+		if (persistKey) saveCollapsed(persistKey, 'boardFolded', group, n);
+	}
 	const collapsedByDefault = (g: SubGroupDef) =>
 		g.statusId === 'done' || g.statusId === 'cancelled';
 	function isCollapsed(g: SubGroupDef): boolean {
@@ -250,132 +266,168 @@
 <div class="min-h-0 flex-1 overflow-x-auto overflow-y-hidden">
 	<div class="flex h-full">
 		{#each columns as col (col.key)}
-			{@const groups = subGroupsForColumn(col)}
-			<!-- Column: a quiet header with a hairline under it (it stays put
+			{#if folded.has(col.key)}
+				<!-- Folded column: a narrow strip with the header turned on its
+				     side (icon, name, count); clicking anywhere unfolds it. -->
+				<button
+					type="button"
+					onclick={() => toggleFold(col)}
+					aria-label={m.tasks_expand_column({ name: col.label })}
+					title={m.tasks_expand_column({ name: col.label })}
+					class="flex w-12 shrink-0 flex-col items-center gap-2.5 border-r border-border/50 pt-[17px] pb-4 text-text-2 transition-colors last:border-r-0 hover:bg-surface/60 hover:text-text"
+				>
+					{@render colIcon(col)}
+					<span
+						class="min-h-0 overflow-hidden text-[14px] font-medium text-ellipsis whitespace-nowrap [writing-mode:vertical-rl]"
+						>{col.label}</span
+					>
+					<span class="font-mono text-[12px] text-text-4">{col.tasks.length}</span>
+				</button>
+			{:else}
+				{@const groups = subGroupsForColumn(col)}
+				<!-- Column: a quiet header with a hairline under it (it stays put
 			     while the cards scroll), the add button shows on hover, and softer
 			     dividers between columns. -->
-			<div
-				class="group/col flex w-[85vw] max-w-[363px] shrink-0 flex-col border-r border-border/50 last:border-r-0"
-			>
-				<div class="flex h-12 shrink-0 items-center gap-2 border-b border-border/70 px-4">
-					{#if col.statusId}
-						<StatusDot status={col.statusId} size={12} />
-					{:else if col.userId}
-						{@const u = resolveUser(col.userId)}
-						<Avatar user={u} size={17} />
-					{:else if col.priorityId && col.priorityId !== 'none'}
-						<PriorityBars priority={col.priorityId} />
-					{:else if col.color !== 'transparent'}
-						<span class="h-2.5 w-2.5 rounded-full" style:background={col.color}></span>
-					{/if}
-					{#if projectHref(col.project)}
-						<a
-							href={projectHref(col.project)}
-							class="truncate text-[14px] font-medium text-text hover:underline"
-							title={m.tasks_open_project({ name: col.label })}
-						>
-							{col.label}
-						</a>
-					{:else}
-						<span class="truncate text-[14px] font-medium text-text">{col.label}</span>
-					{/if}
-					<span class="font-mono text-[12px] text-text-4">{col.tasks.length}</span>
-					<button
-						type="button"
-						aria-label={m.tasks_add_task()}
-						title={m.tasks_add_task()}
-						onclick={() => onAddInProject?.(col.project ?? ('TRACKR' as ProjectId), col.statusId)}
-						class="{ICON_ACTION} ml-auto opacity-0 group-hover/col:opacity-100 focus-visible:opacity-100"
-					>
-						<Icon name="plus" size={14} />
-					</button>
-				</div>
-				<div class="flex-1 space-y-4 overflow-y-auto px-3.5 pb-3">
-					{#each groups as g (g.key)}
-						{@const groupCollapsed = isCollapsed(g)}
-						<div>
-							{#if g.label}
-								<!-- Group header: label and count, then a hairline to the
+				<div
+					class="group/col flex w-[85vw] max-w-[363px] shrink-0 flex-col border-r border-border/50 last:border-r-0"
+				>
+					<div class="flex h-12 shrink-0 items-center gap-2 border-b border-border/70 px-4">
+						{@render colIcon(col)}
+						{#if projectHref(col.project)}
+							<a
+								href={projectHref(col.project)}
+								class="truncate text-[14px] font-medium text-text hover:underline"
+								title={m.tasks_open_project({ name: col.label })}
+							>
+								{col.label}
+							</a>
+						{:else}
+							<span class="truncate text-[14px] font-medium text-text">{col.label}</span>
+						{/if}
+						<span class="font-mono text-[12px] text-text-4">{col.tasks.length}</span>
+						<div class="ml-auto flex items-center gap-0.5">
+							<button
+								type="button"
+								aria-label={m.tasks_collapse_column()}
+								title={m.tasks_collapse_column()}
+								onclick={() => toggleFold(col)}
+								class="{ICON_ACTION} opacity-0 group-hover/col:opacity-100 focus-visible:opacity-100"
+							>
+								<Icon name="chevrons-left" size={14} />
+							</button>
+							<button
+								type="button"
+								aria-label={m.tasks_add_task()}
+								title={m.tasks_add_task()}
+								onclick={() =>
+									onAddInProject?.(col.project ?? ('TRACKR' as ProjectId), col.statusId)}
+								class="{ICON_ACTION} opacity-0 group-hover/col:opacity-100 focus-visible:opacity-100"
+							>
+								<Icon name="plus" size={14} />
+							</button>
+						</div>
+					</div>
+					<div class="flex-1 space-y-4 overflow-y-auto px-3.5 pb-3">
+						{#each groups as g (g.key)}
+							{@const groupCollapsed = isCollapsed(g)}
+							<div>
+								{#if g.label}
+									<!-- Group header: label and count, then a hairline to the
 								     column edge so each group visibly starts; sticky, so a
 								     long group keeps its header in view while scrolling. -->
-								<button
-									type="button"
-									onclick={() => toggle(g)}
-									aria-expanded={!groupCollapsed}
-									class="group/g sticky top-0 z-[2] -mx-3.5 flex w-[calc(100%+1.75rem)] items-center gap-2 bg-bg px-[18px] pt-3.5 pb-1.5 text-left text-[13px] leading-5 font-medium text-text-2 transition-colors hover:text-text"
-								>
-									{#if g.statusId}
-										<StatusDot status={g.statusId} size={12} />
-									{:else if g.priorityId && g.priorityId !== 'none'}
-										<PriorityBars priority={g.priorityId} />
-									{:else if g.userId}
-										{@const u = resolveUser(g.userId)}
-										<Avatar user={u} size={15} />
-									{:else if g.color}
-										<span class="h-2 w-2 rounded-full" style:background={g.color}></span>
-									{/if}
-									<span>{g.label}</span>
-									<span class="font-mono text-[12px] font-normal text-text-4">{g.tasks.length}</span
+									<button
+										type="button"
+										onclick={() => toggle(g)}
+										aria-expanded={!groupCollapsed}
+										class="group/g sticky top-0 z-[2] -mx-3.5 flex w-[calc(100%+1.75rem)] items-center gap-2 bg-bg px-[18px] pt-3.5 pb-1.5 text-left text-[13px] leading-5 font-medium text-text-2 transition-colors hover:text-text"
 									>
-									<span class="h-px min-w-4 flex-1 bg-border/70" aria-hidden="true"></span>
-									<span
-										class="text-text-4 transition-transform group-hover/g:text-text-2 {groupCollapsed
-											? '-rotate-90'
-											: ''}"
-									>
-										<Icon name="chevron" size={12} />
-									</span>
-								</button>
-							{/if}
-							{#if !groupCollapsed}
-								<div
-									class="{g.label ? 'mt-1' : 'mt-2'} space-y-2"
-									transition:slide={{ duration: 180, easing: cubicOut }}
-								>
-									{#each g.tasks.slice(0, limitFor(g.key)) as t (t.id)}
-										<BoardCard
-											task={t}
-											showStatus={group !== 'status' && sub !== 'status'}
-											onclick={() => onSelect?.(t)}
-										/>
-									{/each}
-									{#if g.tasks.length > limitFor(g.key)}
-										{#if limitFor(g.key) <= FIRST}
-											<!-- First expansion is a deliberate click. -->
-											<button
-												type="button"
-												onclick={() => showMore(g.key)}
-												class="flex w-full items-center justify-center gap-1.5 rounded-lg py-1.5 text-[13px] text-text-3 transition-colors hover:bg-surface hover:text-text"
-											>
-												<Icon name="chevron" size={13} />
-												{m.tasks_show_more({ n: g.tasks.length - limitFor(g.key) })}
-											</button>
-										{:else}
-											<button
-												type="button"
-												use:whenVisible={() => showMore(g.key)}
-												onclick={() => showMore(g.key)}
-												class="flex w-full items-center justify-center gap-1.5 rounded-lg py-1.5 text-[13px] text-text-3 transition-colors hover:bg-surface hover:text-text"
-											>
-												<Icon name="chevron" size={13} />
-												{m.tasks_show_more({ n: g.tasks.length - limitFor(g.key) })}
-											</button>
+										{#if g.statusId}
+											<StatusDot status={g.statusId} size={12} />
+										{:else if g.priorityId && g.priorityId !== 'none'}
+											<PriorityBars priority={g.priorityId} />
+										{:else if g.userId}
+											{@const u = resolveUser(g.userId)}
+											<Avatar user={u} size={15} />
+										{:else if g.color}
+											<span class="h-2 w-2 rounded-full" style:background={g.color}></span>
 										{/if}
-									{/if}
-								</div>
-							{/if}
-						</div>
-					{/each}
-					<button
-						type="button"
-						onclick={() => onAddInProject?.(col.project ?? ('TRACKR' as ProjectId), col.statusId)}
-						class="{QUIET_ADD} w-full"
-					>
-						<Icon name="plus" size={13} />
-						{m.tasks_new_task()}
-					</button>
+										<span>{g.label}</span>
+										<span class="font-mono text-[12px] font-normal text-text-4"
+											>{g.tasks.length}</span
+										>
+										<span class="h-px min-w-4 flex-1 bg-border/70" aria-hidden="true"></span>
+										<span
+											class="text-text-4 transition-transform group-hover/g:text-text-2 {groupCollapsed
+												? '-rotate-90'
+												: ''}"
+										>
+											<Icon name="chevron" size={12} />
+										</span>
+									</button>
+								{/if}
+								{#if !groupCollapsed}
+									<div
+										class="{g.label ? 'mt-1' : 'mt-2'} space-y-2"
+										transition:slide={{ duration: 180, easing: cubicOut }}
+									>
+										{#each g.tasks.slice(0, limitFor(g.key)) as t (t.id)}
+											<BoardCard
+												task={t}
+												showStatus={group !== 'status' && sub !== 'status'}
+												onclick={() => onSelect?.(t)}
+											/>
+										{/each}
+										{#if g.tasks.length > limitFor(g.key)}
+											{#if limitFor(g.key) <= FIRST}
+												<!-- First expansion is a deliberate click. -->
+												<button
+													type="button"
+													onclick={() => showMore(g.key)}
+													class="flex w-full items-center justify-center gap-1.5 rounded-lg py-1.5 text-[13px] text-text-3 transition-colors hover:bg-surface hover:text-text"
+												>
+													<Icon name="chevron" size={13} />
+													{m.tasks_show_more({ n: g.tasks.length - limitFor(g.key) })}
+												</button>
+											{:else}
+												<button
+													type="button"
+													use:whenVisible={() => showMore(g.key)}
+													onclick={() => showMore(g.key)}
+													class="flex w-full items-center justify-center gap-1.5 rounded-lg py-1.5 text-[13px] text-text-3 transition-colors hover:bg-surface hover:text-text"
+												>
+													<Icon name="chevron" size={13} />
+													{m.tasks_show_more({ n: g.tasks.length - limitFor(g.key) })}
+												</button>
+											{/if}
+										{/if}
+									</div>
+								{/if}
+							</div>
+						{/each}
+						<button
+							type="button"
+							onclick={() => onAddInProject?.(col.project ?? ('TRACKR' as ProjectId), col.statusId)}
+							class="{QUIET_ADD} w-full"
+						>
+							<Icon name="plus" size={13} />
+							{m.tasks_new_task()}
+						</button>
+					</div>
 				</div>
-			</div>
+			{/if}
 		{/each}
 	</div>
 </div>
+
+{#snippet colIcon(col: ColumnDef)}
+	{#if col.statusId}
+		<StatusDot status={col.statusId} size={12} />
+	{:else if col.userId}
+		{@const u = resolveUser(col.userId)}
+		<Avatar user={u} size={17} />
+	{:else if col.priorityId && col.priorityId !== 'none'}
+		<PriorityBars priority={col.priorityId} />
+	{:else if col.color !== 'transparent'}
+		<span class="h-2.5 w-2.5 shrink-0 rounded-full" style:background={col.color}></span>
+	{/if}
+{/snippet}
