@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
 	import { showToast } from '$lib/stores/toast.svelte';
@@ -16,6 +17,7 @@
 	import AttachmentDropzone from '../attachments/AttachmentDropzone.svelte';
 	import StagedFileList from '../attachments/StagedFileList.svelte';
 	import { formatBytes, selectStageable, type AttachmentDTO } from '$lib/config/attachments';
+	import { dropDraft, stashDraft, takeDraft } from '$lib/stores/composer-drafts';
 
 	interface Prefill {
 		project?: string;
@@ -137,26 +139,113 @@
 		target.value = '';
 	}
 
-	$effect(() => {
-		if (open) {
-			title = prefill?.title ?? '';
-			description = prefill?.description ?? '';
-			// No default project: leave the picker empty so the user has to make a
-			// deliberate choice — creation is blocked until they do (see submit).
-			project = (prefill?.project as ProjectId | undefined) ?? '';
-			type = prefill?.type ?? 'task';
-			status = prefill?.status ?? 'todo';
-			priority = prefill?.priority ?? 'medium';
-			assignees = prefill?.assignees ?? [meId];
-			due = prefill?.due ?? null;
-			estimate = prefill?.estimate;
-			tags = [];
-			plannedFor = prefill?.plannedFor ?? null;
-			submitting = false;
-			stagedFiles = [];
-			carried = [...(carryAttachments ?? [])];
-		}
+	// The fresh form for this opening (prefill applied).
+	function resetFields() {
+		title = prefill?.title ?? '';
+		description = prefill?.description ?? '';
+		// No default project: leave the picker empty so the user has to make a
+		// deliberate choice — creation is blocked until they do (see submit).
+		project = (prefill?.project as ProjectId | undefined) ?? '';
+		type = prefill?.type ?? 'task';
+		status = prefill?.status ?? 'todo';
+		priority = prefill?.priority ?? 'medium';
+		assignees = prefill?.assignees ?? [meId];
+		due = prefill?.due ?? null;
+		estimate = prefill?.estimate;
+		tags = [];
+		plannedFor = prefill?.plannedFor ?? null;
+		stagedFiles = [];
+		carried = [...(carryAttachments ?? [])];
+	}
+
+	// ── Draft kept across an accidental dismiss (see stores/composer-drafts) ──
+	type Draft = {
+		title: string;
+		description: string;
+		project: ProjectId | '';
+		type: TypeId;
+		status: StatusId;
+		priority: PriorityId;
+		assignees: string[];
+		due: string | null;
+		estimate: number | undefined;
+		tags: string[];
+		plannedFor: string | null;
+		stagedFiles: File[];
+		carried: AttachmentDTO[];
+	};
+	// Per context, so a draft started from one ticket/note never shows up when
+	// creating a task from another.
+	const draftKey = $derived(`task|${action}|${sourceTicketId ?? ''}|${sourceNoteId ?? ''}`);
+	const snapshot = (): Draft => ({
+		title,
+		description,
+		project,
+		type,
+		status,
+		priority,
+		assignees: [...assignees],
+		due,
+		estimate,
+		tags: [...tags],
+		plannedFor,
+		stagedFiles: [...stagedFiles],
+		carried: [...carried]
 	});
+	function applyDraft(d: Draft) {
+		title = d.title;
+		description = d.description;
+		project = d.project;
+		type = d.type;
+		status = d.status;
+		priority = d.priority;
+		due = d.due;
+		estimate = d.estimate;
+		plannedFor = d.plannedFor;
+		assignees = d.assignees;
+		tags = d.tags;
+		stagedFiles = d.stagedFiles;
+		carried = d.carried;
+	}
+	// Comparable form of a snapshot; files by count, carried files by id.
+	const signature = (d: Draft) =>
+		JSON.stringify({
+			...d,
+			stagedFiles: d.stagedFiles.length,
+			carried: d.carried.map((a) => a.id)
+		});
+	// Signature of the fresh form — anything else means the user typed/changed something.
+	let pristine = '';
+	let restored = $state(false);
+
+	$effect(() => {
+		if (!open) return;
+		// Only `open` drives this: re-running on a prefill/prop change while the
+		// dialog is up would wipe what the user typed.
+		untrack(() => {
+			resetFields();
+			submitting = false;
+			pristine = signature(snapshot());
+			const draft = takeDraft<Draft>(draftKey);
+			restored = !!draft;
+			if (draft) applyDraft(draft);
+		});
+	});
+
+	// Backdrop, Escape, close button: keep unfinished input for next time.
+	function dismiss() {
+		if (!submitting && signature(snapshot()) !== pristine) stashDraft(draftKey, snapshot());
+		onclose();
+	}
+	// Cancel: the user meant to throw it away.
+	function cancel() {
+		dropDraft(draftKey);
+		onclose();
+	}
+	function clearDraft() {
+		resetFields();
+		restored = false;
+	}
 
 	// Creation requires a title and an explicit project choice — no project is
 	// defaulted, so the user must pick one.
@@ -164,7 +253,9 @@
 
 	function handleKey(e: KeyboardEvent) {
 		if (e.key === 'Escape') {
-			onclose();
+			// A layer inside (e.g. a mention dropdown) already handled it.
+			if (e.defaultPrevented) return;
+			dismiss();
 		} else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
 			e.preventDefault();
 			if (canSubmit) formEl?.requestSubmit();
@@ -174,7 +265,7 @@
 
 <svelte:window onkeydown={open ? handleKey : undefined} />
 
-<Modal {open} {onclose} maxWidth={820}>
+<Modal {open} onclose={dismiss} maxWidth={820}>
 	<form
 		bind:this={formEl}
 		method="POST"
@@ -221,7 +312,8 @@
 		>
 			<FormDialogLayout
 				title={m.tasks_new_task()}
-				{onclose}
+				onclose={dismiss}
+				oncancel={cancel}
 				submitLabel={submitting ? m.common_creating() : m.tasks_create_task()}
 				submitDisabled={!canSubmit}
 			>
@@ -354,6 +446,19 @@
 						<Icon name="paperclip" size={14} />
 						{m.tasks_attach_files()}
 					</button>
+					{#if restored}
+						<span class="ml-2 flex items-center gap-1.5 text-[13px] text-text-3">
+							{m.composer_draft_restored()}
+							<span aria-hidden="true">·</span>
+							<button
+								type="button"
+								onclick={clearDraft}
+								class="text-text-2 underline-offset-2 transition-colors hover:text-text hover:underline"
+							>
+								{m.composer_draft_clear()}
+							</button>
+						</span>
+					{/if}
 				{/snippet}
 			</FormDialogLayout>
 		</AttachmentDropzone>

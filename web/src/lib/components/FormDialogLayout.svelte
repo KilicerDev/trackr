@@ -17,7 +17,11 @@
 
 	interface Props {
 		title: string;
+		/** Dismiss: the close button (and, in the dialogs, backdrop/Escape). */
 		onclose: () => void;
+		/** The Cancel button; defaults to `onclose`. Dialogs that keep a draft
+		 *  on dismiss use it to discard instead. */
+		oncancel?: () => void;
 		main: Snippet;
 		aside: Snippet;
 		footStart?: Snippet;
@@ -32,6 +36,7 @@
 	let {
 		title,
 		onclose,
+		oncancel,
 		main,
 		aside,
 		footStart,
@@ -76,7 +81,7 @@
 	<div class="ml-auto flex items-center gap-2">
 		<button
 			type="button"
-			onclick={onclose}
+			onclick={oncancel ?? onclose}
 			class="{FOOT_BUTTON} border-border bg-surface text-text hover:bg-surface-2"
 		>
 			{m.common_cancel()}

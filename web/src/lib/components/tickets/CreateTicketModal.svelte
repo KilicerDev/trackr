@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
 	import { showToast } from '$lib/stores/toast.svelte';
@@ -19,6 +20,7 @@
 	import AttachmentDropzone from '../attachments/AttachmentDropzone.svelte';
 	import StagedFileList from '../attachments/StagedFileList.svelte';
 	import { selectStageable } from '$lib/config/attachments';
+	import { dropDraft, stashDraft, takeDraft } from '$lib/stores/composer-drafts';
 	import { m } from '$lib/paraglide/messages';
 	import { priorityLabel, ticketCategoryLabel } from '$lib/utils/labels';
 
@@ -122,24 +124,86 @@
 		}
 	});
 
-	$effect(() => {
-		if (open) {
-			subject = '';
-			description = '';
-			orgId = lockedOrgId ?? prefillOrgId ?? orgs[0]?.id ?? '';
-			priority = 'medium';
-			category = 'general';
-			assignees = [];
-			submitting = false;
-			stagedFiles = [];
-			pop = null;
-		}
+	function resetFields() {
+		subject = '';
+		description = '';
+		orgId = lockedOrgId ?? prefillOrgId ?? orgs[0]?.id ?? '';
+		priority = 'medium';
+		category = 'general';
+		assignees = [];
+		stagedFiles = [];
+	}
+
+	// ── Draft kept across an accidental dismiss (see stores/composer-drafts) ──
+	type Draft = {
+		subject: string;
+		description: string;
+		orgId: string;
+		priority: Priority;
+		category: Category;
+		assignees: string[];
+		stagedFiles: File[];
+	};
+	// The locked org is part of the key, so a client's draft can't resurface
+	// against another org's locked dialog.
+	const draftKey = $derived(`ticket|${lockedOrgId ?? ''}`);
+	const snapshot = (): Draft => ({
+		subject,
+		description,
+		orgId,
+		priority,
+		category,
+		assignees: [...assignees],
+		stagedFiles: [...stagedFiles]
 	});
+	function applyDraft(d: Draft) {
+		subject = d.subject;
+		description = d.description;
+		// Only restore an org that's still offered here.
+		if (orgs.some((o) => o.id === d.orgId)) orgId = d.orgId;
+		priority = d.priority;
+		category = d.category;
+		assignees = d.assignees;
+		stagedFiles = d.stagedFiles;
+	}
+	const signature = (d: Draft) => JSON.stringify({ ...d, stagedFiles: d.stagedFiles.length });
+	let pristine = '';
+	let restored = $state(false);
+
+	$effect(() => {
+		if (!open) return;
+		// Only `open` drives this — see the create-task dialog.
+		untrack(() => {
+			resetFields();
+			submitting = false;
+			pop = null;
+			pristine = signature(snapshot());
+			const draft = takeDraft<Draft>(draftKey);
+			restored = !!draft;
+			if (draft) applyDraft(draft);
+		});
+	});
+
+	// Backdrop, Escape, close button: keep unfinished input for next time.
+	function dismiss() {
+		if (!submitting && signature(snapshot()) !== pristine) stashDraft(draftKey, snapshot());
+		onclose();
+	}
+	function cancel() {
+		dropDraft(draftKey);
+		onclose();
+	}
+	function clearDraft() {
+		resetFields();
+		restored = false;
+	}
 
 	function onKey(e: KeyboardEvent) {
 		if (!open) return;
-		if (e.key === 'Escape') onclose();
-		else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+		if (e.key === 'Escape') {
+			// A layer inside (e.g. a mention dropdown) already handled it.
+			if (!e.defaultPrevented) dismiss();
+		} else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
 			e.preventDefault();
 			formEl?.requestSubmit();
 		}
@@ -148,7 +212,7 @@
 
 <svelte:window onkeydown={onKey} />
 
-<Modal {open} {onclose} maxWidth={740}>
+<Modal {open} onclose={dismiss} maxWidth={740}>
 	<form
 		bind:this={formEl}
 		class="relative"
@@ -186,7 +250,8 @@
 			     it doesn't read as a thin strip with only four properties. -->
 			<FormDialogLayout
 				title={m.tickets_new_title()}
-				{onclose}
+				onclose={dismiss}
+				oncancel={cancel}
 				asideWidth={300}
 				minBodyHeight={380}
 				submitLabel={submitting ? m.common_creating() : m.tickets_create()}
@@ -408,6 +473,19 @@
 						<Icon name="paperclip" size={14} />
 						{m.tickets_attach_files()}
 					</button>
+					{#if restored}
+						<span class="ml-2 flex items-center gap-1.5 text-[13px] text-text-3">
+							{m.composer_draft_restored()}
+							<span aria-hidden="true">·</span>
+							<button
+								type="button"
+								onclick={clearDraft}
+								class="text-text-2 underline-offset-2 transition-colors hover:text-text hover:underline"
+							>
+								{m.composer_draft_clear()}
+							</button>
+						</span>
+					{/if}
 				{/snippet}
 			</FormDialogLayout>
 		</AttachmentDropzone>

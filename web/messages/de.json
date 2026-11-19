@@ -1072,6 +1072,8 @@
 	"shell_impersonation_try_again": "Bitte versuchen Sie es erneut.",
 	"shell_nav_projects": "Projekte",
 	"shell_nav_tasks": "Aufgaben",
+	"composer_draft_restored": "Entwurf wiederhergestellt",
+	"composer_draft_clear": "Verwerfen",
 	"shell_nav_tasks_count_title": "Offene Aufgaben, die Ihnen zugewiesen sind",
 	"shell_nav_tickets": "Tickets",
 	"shell_nav_chat": "Chat",
