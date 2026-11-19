@@ -42,11 +42,13 @@
 	);
 
 	// Average time to the first reply, over tickets opened in the last 30 days.
+	// A zero span is a ticket staff filed themselves (first response stamped at
+	// creation) — nobody waited, so it would only drag the average down.
 	const firstResponse = $derived.by(() => {
 		const spans = tickets
 			.filter((t) => t.firstResponseAt && now - Date.parse(t.createdAt) <= 30 * DAY)
 			.map((t) => Date.parse(t.firstResponseAt!) - Date.parse(t.createdAt))
-			.filter((ms) => ms >= 0);
+			.filter((ms) => ms > 0);
 		if (!spans.length) return null;
 		const mins = spans.reduce((a, b) => a + b, 0) / spans.length / 60_000;
 		if (mins < 60) return `${Math.max(1, Math.round(mins))}m`;

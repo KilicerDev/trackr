@@ -357,6 +357,19 @@ export async function createTicket(input: CreateTicketInput): Promise<{
 		number = bumped.next - 1;
 		display = displayId(bumped.key, number);
 
+		// A ticket filed by Trackr staff (any role on the internal org) is
+		// already the team's response — e.g. logging a phone call for a
+		// client — so it never sits in "awaiting first response". Stamped here
+		// so every create path (web, chat, API, MCP) agrees. Same instant as
+		// createdAt, so response-time stats can tell these apart (zero wait).
+		const [staff] = await tx
+			.select({ orgId: organizationMember.orgId })
+			.from(organizationMember)
+			.innerJoin(organization, eq(organization.id, organizationMember.orgId))
+			.where(and(eq(organizationMember.userId, input.createdBy), eq(organization.isInternal, true)))
+			.limit(1);
+
+		const now = new Date();
 		await tx.insert(ticket).values({
 			id,
 			orgId: input.orgId,
@@ -370,7 +383,9 @@ export async function createTicket(input: CreateTicketInput): Promise<{
 			customerId: input.customerId,
 			createdBy: input.createdBy,
 			tags: input.tags,
-			sourceThreadId: input.sourceThreadId ?? null
+			sourceThreadId: input.sourceThreadId ?? null,
+			createdAt: now,
+			firstResponseAt: staff ? now : null
 		});
 
 		// Seed assignees (validated against the user table for FK safety).
