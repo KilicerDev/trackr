@@ -1,5 +1,5 @@
 import { redirect } from '@sveltejs/kit';
-import { and, asc, count, desc, eq, inArray, isNull, ne, or } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNull, ne, notInArray, or } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { user as userTable } from '$lib/server/db/auth.schema';
 import {
@@ -9,7 +9,8 @@ import {
 	project as projectTable,
 	projectFavorite as projectFavoriteTable,
 	projectMember,
-	task as taskTable
+	task as taskTable,
+	taskAssignee
 } from '$lib/server/db/app.schema';
 import {
 	accessibleProjectIds,
@@ -22,6 +23,7 @@ import { getPreferences } from '$lib/server/preferences';
 import { buildCapabilities } from '$lib/server/capabilities';
 import { loadTickets, type TicketRow } from '$lib/server/tickets';
 import { isSuperadmin } from '$lib/roles';
+import { CLOSED_TASK_STATUSES } from '$lib/utils/task';
 import type { LayoutServerLoad } from './$types';
 
 // Routes a confined portal user is allowed to reach. Everything else redirects
@@ -225,19 +227,23 @@ export const load: LayoutServerLoad = async ({ locals, url, depends }) => {
 					: eq(projectTable.status, 'archived')
 			)
 			.orderBy(asc(projectTable.name)),
-		// Count tasks whose parent project is active AND the user can see it.
+		// Sidebar Tasks counter: the user's own open work — tasks assigned to
+		// them that aren't done/cancelled, in a non-archived project they can
+		// still see. (A total incl. closed tasks only ever grows, so it said
+		// nothing day to day.) The (task, user) primary key means no duplicates.
 		db
 			.select({ total: count() })
 			.from(taskTable)
+			.innerJoin(taskAssignee, eq(taskAssignee.taskId, taskTable.id))
 			.innerJoin(projectTable, eq(projectTable.id, taskTable.projectId))
 			.where(
-				projectAccessFilter
-					? and(
-							isNull(taskTable.archivedAt),
-							ne(projectTable.status, 'archived'),
-							projectAccessFilter
-						)
-					: and(isNull(taskTable.archivedAt), ne(projectTable.status, 'archived'))
+				and(
+					eq(taskAssignee.userId, userId),
+					notInArray(taskTable.status, [...CLOSED_TASK_STATUSES]),
+					isNull(taskTable.archivedAt),
+					ne(projectTable.status, 'archived'),
+					projectAccessFilter
+				)
 			),
 		// The current user's starred projects — drives the sidebar's Projects list.
 		db

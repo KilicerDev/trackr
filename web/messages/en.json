@@ -1042,6 +1042,7 @@
 	"shell_impersonation_try_again": "Please try again.",
 	"shell_nav_projects": "Projects",
 	"shell_nav_tasks": "Tasks",
+	"shell_nav_tasks_count_title": "Open tasks assigned to you",
 	"shell_nav_tickets": "Tickets",
 	"shell_nav_chat": "Chat",
 	"shell_nav_week": "My week",

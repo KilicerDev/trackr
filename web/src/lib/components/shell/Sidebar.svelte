@@ -14,7 +14,15 @@
 		projects?: { id: string; key: string; name: string; color: string }[];
 		capabilities?: CapabilityManifest;
 	};
-	type NavItem = { key: string; label: string; icon: string; href: string; count?: number };
+	type NavItem = {
+		key: string;
+		label: string;
+		icon: string;
+		href: string;
+		count?: number;
+		/** Says what `count` counts, as a tooltip on the number. */
+		countTitle?: string;
+	};
 
 	const taskCount = $derived((page.data as LayoutShape).taskCount ?? 0);
 	const projectList = $derived((page.data as LayoutShape).projects ?? []);
@@ -49,7 +57,8 @@
 			label: m.shell_nav_tasks(),
 			icon: 'check-square',
 			href: '/tasks',
-			count: taskCount
+			count: taskCount,
+			countTitle: m.shell_nav_tasks_count_title()
 		},
 		// Wiki + Notes are internal-only — hidden from client / external-org users.
 		...(showWikiNotes
@@ -122,7 +131,9 @@
 		</span>
 		<span class={rail.fade}>{item.label}</span>
 		{#if item.count !== undefined}
-			<span class="ml-auto text-[12px] text-text-4 tabular-nums {rail.fade}">{item.count}</span>
+			<span class="ml-auto text-[12px] text-text-4 tabular-nums {rail.fade}" title={item.countTitle}
+				>{item.count}</span
+			>
 		{/if}
 	</a>
 {/snippet}

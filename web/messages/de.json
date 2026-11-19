@@ -1072,6 +1072,7 @@
 	"shell_impersonation_try_again": "Bitte versuchen Sie es erneut.",
 	"shell_nav_projects": "Projekte",
 	"shell_nav_tasks": "Aufgaben",
+	"shell_nav_tasks_count_title": "Offene Aufgaben, die Ihnen zugewiesen sind",
 	"shell_nav_tickets": "Tickets",
 	"shell_nav_chat": "Chat",
 	"shell_nav_week": "Meine Woche",
