@@ -65,7 +65,7 @@
 	// Property rows (same as the create-task dialog's list) and the footer
 	// buttons, which share one box so Cancel and Create are the same height.
 	const ROW =
-		'grid w-full grid-cols-[100px_minmax(0,1fr)] items-center gap-3 rounded-lg px-2.5 py-2 text-left text-[13px] leading-5 transition-colors hover:bg-surface';
+		'grid w-full grid-cols-[100px_minmax(0,1fr)] items-center gap-3 rounded-lg px-2.5 py-2 text-left text-[13px] leading-5 transition-colors hover:bg-surface-2';
 
 	type Priority = (typeof TICKET_PRIORITIES)[number]['id'];
 	type Category = (typeof TICKET_CATEGORIES)[number]['id'];
@@ -238,7 +238,7 @@
 							disabled={!!lockedOrgId}
 							onclick={() => (pop = pop === 'org' ? null : 'org')}
 							class="{ROW} {selectedOrg ? 'text-text' : 'text-text-3'} {pop === 'org'
-								? 'bg-surface'
+								? 'bg-surface-2'
 								: ''} disabled:cursor-default disabled:hover:bg-transparent"
 						>
 							<span class="text-text-3">{m.tickets_field_organization()}</span>
@@ -289,7 +289,7 @@
 						<button
 							type="button"
 							onclick={() => (pop = pop === 'priority' ? null : 'priority')}
-							class="{ROW} text-text {pop === 'priority' ? 'bg-surface' : ''}"
+							class="{ROW} text-text {pop === 'priority' ? 'bg-surface-2' : ''}"
 						>
 							<span class="text-text-3">{m.tickets_field_priority()}</span>
 							<span class="flex min-w-0 items-center gap-1.5">
@@ -329,7 +329,7 @@
 						<button
 							type="button"
 							onclick={() => (pop = pop === 'category' ? null : 'category')}
-							class="{ROW} text-text {pop === 'category' ? 'bg-surface' : ''}"
+							class="{ROW} text-text {pop === 'category' ? 'bg-surface-2' : ''}"
 						>
 							<span class="text-text-3">{m.tickets_field_category()}</span>
 							<span class="flex min-w-0 items-center gap-1.5">
@@ -374,7 +374,7 @@
 								onclick={() => (pop = pop === 'assignee' ? null : 'assignee')}
 								class="{ROW} {assigneeUsers.length ? 'text-text' : 'text-text-3'} {pop ===
 								'assignee'
-									? 'bg-surface'
+									? 'bg-surface-2'
 									: ''}"
 							>
 								<span class="text-text-3">{m.tickets_field_assignee()}</span>

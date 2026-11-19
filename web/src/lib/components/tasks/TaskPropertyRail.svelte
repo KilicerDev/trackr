@@ -98,9 +98,9 @@
 	// One style: a full-width label / value row that tints on hover (the
 	// open picker's row stays tinted); an empty value reads muted.
 	function chip(filled: boolean, key: string): string {
-		return `grid w-full grid-cols-[100px_minmax(0,1fr)] items-center gap-3 rounded-lg px-2.5 py-2 text-left text-[13px] leading-5 transition-colors hover:bg-surface ${
+		return `grid w-full grid-cols-[100px_minmax(0,1fr)] items-center gap-3 rounded-lg px-2.5 py-2 text-left text-[13px] leading-5 transition-colors hover:bg-surface-2 ${
 			filled ? 'text-text' : 'text-text-3'
-		} ${pop === key ? 'bg-surface' : ''}`;
+		} ${pop === key ? 'bg-surface-2' : ''}`;
 	}
 	// The value sits in the row's second column.
 	const valueCls = 'flex min-w-0 items-center gap-1.5 truncate';

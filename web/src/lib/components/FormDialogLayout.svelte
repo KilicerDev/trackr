@@ -3,8 +3,9 @@
 	// they can't drift apart:
 	// - no head bar or divider lines — close floats top-right, the dialog keeps
 	//   its accessible name (`title`, screen readers only);
-	// - writing on the wider left, a softly tinted property column on the
-	//   right (below on narrow screens);
+	// - writing on the wider left, a tinted, hairline-bordered property column
+	//   on the right (below on narrow screens) — tint plus border so it reads
+	//   as its own panel in both themes;
 	// - a foot with an optional left slot, then Cancel and the primary action
 	//   built from the same box, so they're exactly the same height. The right
 	//   inset (12px) matches the property column's, so the action lines up.
@@ -64,7 +65,7 @@
 		{@render main()}
 	</div>
 	<div
-		class="mx-3 mb-1 flex flex-col gap-px rounded-xl bg-surface/40 px-2 py-3 md:mx-0 md:mt-12 md:mr-3 md:mb-0"
+		class="mx-3 mb-1 flex flex-col gap-px rounded-xl border border-border bg-surface/70 px-2 py-3 md:mx-0 md:mt-12 md:mr-3 md:mb-0"
 	>
 		{@render aside()}
 	</div>
