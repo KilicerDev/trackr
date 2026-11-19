@@ -628,11 +628,12 @@
 				{#if ticket.description}
 					<section>
 						<SectionHeader label={m.tickets_description()} />
-						<p
-							class="text-[14px] leading-relaxed [overflow-wrap:anywhere] whitespace-pre-wrap text-text"
-						>
-							{ticket.description}
-						</p>
+						<!-- Markdown, like the full ticket page and the task panel. -->
+						<MentionText
+							text={ticket.description}
+							flavor="document"
+							class="text-[14px] leading-relaxed [overflow-wrap:anywhere] text-text"
+						/>
 					</section>
 				{/if}
 
