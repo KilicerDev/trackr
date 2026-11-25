@@ -16,6 +16,10 @@ struct TicketsScreen: View {
     @State private var folds = FoldState()
     @SceneStorage("tickets.selection") private var selection: API.Ticket.ID?
     @State private var editError: String?
+    /// Ticket a task is being created from. On iPad the form is presented
+    /// from here (from inside the inspector it'd be capped to its width);
+    /// on iPhone TicketDetail presents it over itself.
+    @State private var creatingTaskFrom: API.Ticket.ID?
 
     private var store: TicketStore { workspace.tickets }
 
@@ -68,9 +72,13 @@ struct TicketsScreen: View {
             }
             .task { if store.state == .idle { await store.load() } }
         } detail: { id in
-            if store.ticket(id: id) != nil { TicketDetail(ticketID: id) }
+            if store.ticket(id: id) != nil { TicketDetail(ticketID: id) { creatingTaskFrom = id } }
         }
         .errorAlert("Couldn't Update Ticket", message: $editError)
+        .sheet(item: Binding(get: { creatingTaskFrom.flatMap(store.ticket(id:)) },
+                             set: { if $0 == nil { creatingTaskFrom = nil } })) { ticket in
+            TicketTaskForm(ticket: ticket)
+        }
     }
 
     // MARK: - Actions

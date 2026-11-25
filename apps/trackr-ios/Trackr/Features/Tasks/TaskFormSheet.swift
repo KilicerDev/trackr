@@ -8,6 +8,12 @@
 import SwiftUI
 import TrackrKit
 
+/// Where a task created from a ticket comes from.
+struct SourceTicket {
+    let key: String
+    var organization: String?
+}
+
 /// The fields the form edits.
 struct TaskDraft {
     var title = ""
@@ -19,8 +25,8 @@ struct TaskDraft {
 }
 
 struct TaskFormSheet: View {
-    /// Key of the ticket this task comes from ("SIWEB-9"), shown as a link line.
-    var sourceTicketKey: String?
+    /// The ticket this task comes from, shown as "From ticket SIWEB-9 · Org".
+    var sourceTicket: SourceTicket?
     let initial: TaskDraft
     /// People who may be assigned, for the chosen project (nil = none yet).
     let candidates: (String?) -> [API.PickerUser]
@@ -55,131 +61,13 @@ struct TaskFormSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Text("New task").font(.headline)
-                Spacer()
-                Button("Cancel", systemImage: "xmark", role: .cancel) { dismiss() }
-                    .labelStyle(.iconOnly)
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 30, height: 30)
-                    .background(Color(.secondarySystemGroupedBackground), in: .circle)
-                    .buttonStyle(.plain)
-            }
-
-            DetailCard {
-                VStack(alignment: .leading, spacing: 8) {
-                    TextField("Task title", text: $draft.title, axis: .vertical)
-                        .font(.subheadline.weight(.semibold))
-                        .focused($focus, equals: .title)
-                        // Titles are one paragraph: Return moves on to the
-                        // description instead of adding a line break.
-                        .onChange(of: draft.title) {
-                            if draft.title.contains("\n") {
-                                draft.title = draft.title.replacingOccurrences(of: "\n", with: "")
-                                focus = .description
-                            }
-                        }
-                    TextField("Add a description…", text: $draft.description, axis: .vertical)
-                        .focused($focus, equals: .description)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1 ... 4)
-                    if let sourceTicketKey {
-                        Label {
-                            Text("From ticket \(Text(sourceTicketKey).font(.mono(.caption2)).foregroundStyle(.primary))")
-                        } icon: {
-                            Image(systemName: "link")
-                        }
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                    }
-                }
-                .padding(.vertical, 14)
-            }
-
-            DetailCard {
-                MenuRow(label: "Project", isEnabled: !projects.isEmpty) {
-                    ForEach(projects) { project in
-                        Button(project.name) { pick(project) }
-                    }
-                } value: {
-                    if let key = draft.projectKey {
-                        HStack(spacing: 6) {
-                            ProjectIcon(key: key, size: 16)
-                            Text(workspace.projects.project(key: key)?.name ?? key)
-                        }
-                    } else if projects.isEmpty {
-                        ProgressView().controlSize(.small)
-                    } else {
-                        Text("Choose").foregroundStyle(.secondary)
-                    }
-                }
-                DetailDivider()
-                MenuRow(label: "Type") {
-                    ForEach(TaskType.allCases) { type in
-                        Button(type.label, systemImage: type.systemImage) { draft.type = type }
-                    }
-                } value: {
-                    Label(draft.type.label, systemImage: draft.type.systemImage)
-                        .labelStyle(.titleAndIcon)
-                }
-                DetailDivider()
-                MenuRow(label: "Priority") {
-                    ForEach(TaskPriority.allCases) { priority in
-                        Button(priority.label) { draft.priority = priority }
-                    }
-                } value: {
-                    HStack(spacing: 6) {
-                        PriorityBars(priority: draft.priority)
-                        Text(draft.priority.label)
-                    }
-                }
-                DetailDivider()
-                MenuRow(label: "Assignees", isEnabled: !people.isEmpty) {
-                    ForEach(people) { person in
-                        Toggle(person.name, isOn: Binding(
-                            get: { draft.assignees.contains(person.id) },
-                            set: { on in
-                                draft.assignees = on ? draft.assignees + [person.id] : draft.assignees.filter { $0 != person.id }
-                            }
-                        ))
-                    }
-                } value: {
-                    if draft.assignees.isEmpty {
-                        Text("None").foregroundStyle(.secondary)
-                    } else {
-                        PeopleLine(users: draft.assignees.map(displayUser))
-                    }
-                }
-                .menuActionDismissBehavior(.disabled)
-            }
-
-            Button {
-                Task { await create() }
-            } label: {
-                Group {
-                    if isCreating { ProgressView().tint(.white) } else { Text("Create task") }
-                }
-                .font(.subheadline.weight(.semibold))
-                .frame(maxWidth: .infinity, minHeight: 46)
-                .foregroundStyle(canCreate ? .white : .secondary)
-                .background(canCreate ? AnyShapeStyle(Color.brand) : AnyShapeStyle(.fill.tertiary), in: .capsule)
-            }
-            .buttonStyle(.plain)
-            .disabled(!canCreate)
+        Group {
+            if isWideWindow { wideLayout } else { compactLayout }
         }
-        .padding(18)
-        .padding(.top, 6)
-        // Ideal width for the fitted iPad card; the iPhone sheet is full width.
-        .frame(minWidth: 320, idealWidth: 420, maxWidth: 420)
-        .fixedSize(horizontal: false, vertical: true)
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(Color.panelBackground.ignoresSafeArea())
-        // iPad: a card sized to the form. iPhone: a bottom sheet as tall as it.
-        .presentationSizing(.fitted)
+        // iPad: the wide two-pane card ("page" size; a form sheet is capped
+        // near 580pt), height fitted to the content. iPhone: a bottom sheet
+        // exactly as tall as the form (sizing doesn't apply there).
+        .presentationSizing(.page.fitted(horizontal: false, vertical: true))
         .presentationDetents([.height(contentHeight)])
         // The grabber belongs to the iPhone bottom sheet, not the iPad card.
         .presentationDragIndicator(isWideWindow ? .hidden : .visible)
@@ -197,6 +85,197 @@ struct TaskFormSheet: View {
             }
             if draft.title.isEmpty { focus = .title }
         }
+    }
+
+    // MARK: - Layouts
+
+    /// iPad / unfolded Duo: what the task is on the left (white), where it
+    /// goes on the right (grey) with the Create button.
+    private var wideLayout: some View {
+        HStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("New task")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.secondary)
+                titleField(font: .title2.weight(.bold))
+                descriptionField(font: .body, lines: 6 ... 14)
+                Spacer(minLength: 12)
+                if let source = sourceTicket {
+                    sourceLine(source).font(.footnote)
+                }
+            }
+            .padding(28)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(Color(.secondarySystemGroupedBackground))
+
+            VStack(alignment: .leading, spacing: 14) {
+                HStack {
+                    Text("Details").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                    Spacer()
+                    closeButton
+                }
+                propertiesCard
+                Spacer(minLength: 16)
+                createButton
+            }
+            .padding(20)
+            .frame(width: 360)
+            .frame(maxHeight: .infinity, alignment: .top)
+            .background(Color.panelBackground)
+        }
+        .frame(idealHeight: 520)
+        .frame(minHeight: 480)
+    }
+
+    /// iPhone: one column, sized to its content.
+    private var compactLayout: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text("New task").font(.headline)
+                Spacer()
+                closeButton
+            }
+            DetailCard {
+                VStack(alignment: .leading, spacing: 8) {
+                    titleField(font: .subheadline.weight(.semibold))
+                    descriptionField(font: .footnote, lines: 1 ... 4)
+                    if let source = sourceTicket {
+                        sourceLine(source).font(.caption2)
+                    }
+                }
+                .padding(.vertical, 14)
+            }
+            propertiesCard
+            createButton
+        }
+        .padding(18)
+        .padding(.top, 6)
+        .fixedSize(horizontal: false, vertical: true)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(Color.panelBackground.ignoresSafeArea())
+    }
+
+    // MARK: - Pieces
+
+    private var closeButton: some View {
+        Button("Cancel", systemImage: "xmark", role: .cancel) { dismiss() }
+            .labelStyle(.iconOnly)
+            .font(.caption.weight(.bold))
+            .foregroundStyle(.secondary)
+            .frame(width: 30, height: 30)
+            .background(Color(.tertiarySystemFill), in: .circle)
+            .buttonStyle(.plain)
+    }
+
+    private func titleField(font: Font) -> some View {
+        TextField("Task title", text: $draft.title, axis: .vertical)
+            .font(font)
+            .focused($focus, equals: .title)
+            // Titles are one paragraph: Return moves on to the description
+            // instead of adding a line break.
+            .onChange(of: draft.title) {
+                if draft.title.contains("\n") {
+                    draft.title = draft.title.replacingOccurrences(of: "\n", with: "")
+                    focus = .description
+                }
+            }
+    }
+
+    private func descriptionField(font: Font, lines: ClosedRange<Int>) -> some View {
+        TextField("Add a description…", text: $draft.description, axis: .vertical)
+            .font(font)
+            .foregroundStyle(.secondary)
+            .lineLimit(lines)
+            .focused($focus, equals: .description)
+    }
+
+    private func sourceLine(_ source: SourceTicket) -> some View {
+        Label {
+            if let org = source.organization {
+                Text("From ticket \(Text(source.key).font(.mono(.caption)).foregroundStyle(.primary)) · \(org)")
+            } else {
+                Text("From ticket \(Text(source.key).font(.mono(.caption)).foregroundStyle(.primary))")
+            }
+        } icon: {
+            Image(systemName: "link")
+        }
+        .foregroundStyle(.secondary)
+    }
+
+    private var propertiesCard: some View {
+        DetailCard {
+            MenuRow(label: "Project", isEnabled: !projects.isEmpty) {
+                ForEach(projects) { project in
+                    Button(project.name) { pick(project) }
+                }
+            } value: {
+                if let key = draft.projectKey {
+                    HStack(spacing: 6) {
+                        ProjectIcon(key: key, size: 16)
+                        Text(workspace.projects.project(key: key)?.name ?? key)
+                    }
+                } else if projects.isEmpty {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Text("Choose").foregroundStyle(.secondary)
+                }
+            }
+            DetailDivider()
+            MenuRow(label: "Type") {
+                ForEach(TaskType.allCases) { type in
+                    Button(type.label, systemImage: type.systemImage) { draft.type = type }
+                }
+            } value: {
+                Label(draft.type.label, systemImage: draft.type.systemImage)
+                    .labelStyle(.titleAndIcon)
+            }
+            DetailDivider()
+            MenuRow(label: "Priority") {
+                ForEach(TaskPriority.allCases) { priority in
+                    Button(priority.label) { draft.priority = priority }
+                }
+            } value: {
+                HStack(spacing: 6) {
+                    PriorityBars(priority: draft.priority)
+                    Text(draft.priority.label)
+                }
+            }
+            DetailDivider()
+            MenuRow(label: "Assignees", isEnabled: !people.isEmpty) {
+                ForEach(people) { person in
+                    Toggle(person.name, isOn: Binding(
+                        get: { draft.assignees.contains(person.id) },
+                        set: { on in
+                            draft.assignees = on ? draft.assignees + [person.id] : draft.assignees.filter { $0 != person.id }
+                        }
+                    ))
+                }
+            } value: {
+                if draft.assignees.isEmpty {
+                    Text("None").foregroundStyle(.secondary)
+                } else {
+                    PeopleLine(users: draft.assignees.map(displayUser))
+                }
+            }
+            .menuActionDismissBehavior(.disabled)
+        }
+    }
+
+    private var createButton: some View {
+        Button {
+            Task { await create() }
+        } label: {
+            Group {
+                if isCreating { ProgressView().tint(.white) } else { Text("Create task") }
+            }
+            .font(.subheadline.weight(.semibold))
+            .frame(maxWidth: .infinity, minHeight: 46)
+            .foregroundStyle(canCreate ? .white : .secondary)
+            .background(canCreate ? AnyShapeStyle(Color.brand) : AnyShapeStyle(.fill.tertiary), in: .capsule)
+        }
+        .buttonStyle(.plain)
+        .disabled(!canCreate)
     }
 
     // MARK: - Actions

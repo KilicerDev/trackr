@@ -5,8 +5,13 @@ import TrackrKit
 /// note composer pinned to the bottom.
 struct TicketDetail: View {
     let ticketID: API.Ticket.ID
+    /// Opens the "create task from this ticket" form. The screen presents
+    /// it: a sheet from inside the inspector is capped to its narrow width.
+    var createTask: () -> Void = {}
 
     @Environment(Workspace.self) private var workspace
+    @Environment(\.isWideWindow) private var isWideWindow
+    @State private var isCreatingTask = false
     /// Messages, permissions, authors. The ticket itself comes from the
     /// store so list and detail never disagree.
     private var extras: API.TicketDetail? { store.details[ticketID] }
@@ -14,7 +19,6 @@ struct TicketDetail: View {
     @State private var isInternal = false
     @State private var isSending = false
     @State private var isEditingDescription = false
-    @State private var isCreatingTask = false
     @State private var editError: String?
 
     private var store: TicketStore { workspace.tickets }
@@ -45,36 +49,14 @@ struct TicketDetail: View {
                 if extras?.canInternalNote == true {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button("Create Task", systemImage: "checkmark.circle.badge.plus") {
-                            isCreatingTask = true
+                            // iPad: the screen shows the wide form; iPhone:
+                            // over this sheet (a screen sheet would replace it).
+                            if isWideWindow { createTask() } else { isCreatingTask = true }
                         }
                     }
                 }
             }
-            .sheet(isPresented: $isCreatingTask) {
-                TaskFormSheet(
-                    sourceTicketKey: ticket.key,
-                    initial: TaskDraft(
-                        title: ticket.subject,
-                        description: ticket.description ?? "",
-                        type: ticket.ticketCategory == .technicalIssue ? .bug
-                            : ticket.ticketCategory == .featureRequest ? .feature : .task,
-                        priority: ticket.ticketPriority,
-                        assignees: ticket.assignees ?? []
-                    ),
-                    candidates: { _ in extras?.assignableUsers ?? [] }
-                ) { draft in
-                    guard let projectKey = draft.projectKey else { return }
-                    let created = try await store.createTask(from: ticketID, TaskFromTicket(
-                        title: draft.title, projectKey: projectKey,
-                        description: draft.description.isEmpty ? nil : draft.description,
-                        priority: draft.priority, type: draft.type,
-                        assigneeIds: draft.assignees.isEmpty ? nil : draft.assignees
-                    ))
-                    // The store refetched this ticket (linked task, note);
-                    // just the new task goes onto the board — no list reloads.
-                    try? await workspace.tasks.refreshDetail(id: created.id)
-                }
-            }
+            .sheet(isPresented: $isCreatingTask) { TicketTaskForm(ticket: ticket) }
             .errorAlert("Couldn't Update Ticket", message: $editError)
         }
     }
