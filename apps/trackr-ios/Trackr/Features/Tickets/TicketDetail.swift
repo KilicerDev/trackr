@@ -33,7 +33,8 @@ struct TicketDetail: View {
                     }
                     conversation(ticket)
                 }
-                    .safeAreaInset(edge: .bottom) {
+                    // Native bottom bar: the conversation fades out under it.
+                .safeAreaBar(edge: .bottom) {
                     if extras?.canComment == true { composer(proxy: proxy) }
                 }
                 .task { await loadExtras() }
@@ -143,35 +144,16 @@ struct TicketDetail: View {
     }
 
     private func composer(proxy: ScrollViewProxy) -> some View {
-        VStack(spacing: 8) {
-            if extras?.canInternalNote == true {
-                Picker("Message Type", selection: $isInternal) {
-                    Text("Reply").tag(false)
-                    Text("Internal Note").tag(true)
-                }
-                .pickerStyle(.segmented)
-            }
-            HStack(alignment: .bottom, spacing: 8) {
-                TextField(isInternal ? "Internal note…" : "Reply to customer…", text: $draft, axis: .vertical)
-                    .lineLimit(1 ... 6)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 9)
-                    .background(.fill.tertiary, in: .rect(cornerRadius: 20))
-                Button {
-                    Task { await send(proxy: proxy) }
-                } label: {
-                    Image(systemName: "arrow.up.circle.fill")
-                        .font(.system(size: 32))
-                        .foregroundStyle(isInternal ? TicketStatus.paused.color : .accentColor)
-                }
-                .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isSending)
-                .accessibilityLabel("Send")
-            }
+        MessageComposer(
+            text: $draft,
+            isInternal: extras?.canInternalNote == true ? $isInternal : nil,
+            isSending: isSending
+        ) {
+            Task { await send(proxy: proxy) }
         }
         .padding(.horizontal)
-        .padding(.top, 10)
-        .padding(.bottom, 10 + tabBarInset) // stays above the iPad's floating tab bar
-        .background(.bar)
+        .padding(.top, 8)
+        .padding(.bottom, 8 + tabBarInset) // stays above the iPad's floating tab bar
     }
 
     // MARK: - Actions

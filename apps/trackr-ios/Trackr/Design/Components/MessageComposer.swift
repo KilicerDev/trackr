@@ -1,0 +1,77 @@
+import SwiftUI
+
+/// One rounded field for writing a message: the text, then — inside the
+/// field — an optional lock that switches between a public reply and an
+/// internal note, and a round send button in the accent color. In
+/// internal mode the lock closes and a soft accent wash sits behind lock
+/// and send, so it's always clear who will read it. Tickets now, chat later.
+struct MessageComposer: View {
+    @Binding var text: String
+    /// nil: no internal notes for this user — the lock isn't shown.
+    var isInternal: Binding<Bool>?
+    var publicPrompt: LocalizedStringKey = "Reply to customer…"
+    var internalPrompt: LocalizedStringKey = "Add an internal note…"
+    var isSending = false
+    let send: () -> Void
+
+    private var internalOn: Bool { isInternal?.wrappedValue ?? false }
+    private var canSend: Bool {
+        !isSending && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    var body: some View {
+        HStack(alignment: .bottom, spacing: 4) {
+            TextField(internalOn ? internalPrompt : publicPrompt, text: $text, axis: .vertical)
+                .lineLimit(1 ... 6)
+                .padding(.leading, 18)
+                .padding(.vertical, 13)
+
+            HStack(spacing: 0) {
+                if let isInternal {
+                    Button {
+                        withAnimation(.snappy(duration: 0.2)) { isInternal.wrappedValue.toggle() }
+                    } label: {
+                        Image(systemName: internalOn ? "lock" : "lock.open")
+                            .font(.system(size: 18, weight: .medium))
+                            .foregroundStyle(internalOn ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                            .frame(width: 40, height: 40)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(internalOn ? "Internal note" : "Reply to customer")
+                    .accessibilityHint("Switches between a reply and an internal note")
+                }
+
+                // Not .disabled: the system would dim it; an empty message
+                // simply doesn't send.
+                Button {
+                    if canSend { send() }
+                } label: {
+                    Image(systemName: "arrow.up")
+                        .font(.system(size: 17, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 40, height: 40)
+                        .background(.tint, in: .circle)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Send")
+            }
+            .padding(.leading, internalOn ? 4 : 0)
+            .background(Color.accentColor.opacity(internalOn ? 0.16 : 0), in: .capsule)
+            .padding(4)
+        }
+        // Solid, not a translucent fill: it sits on the bar's fade effect.
+        .background(Color(.systemGray5), in: .rect(cornerRadius: 24))
+    }
+}
+
+#Preview {
+    @Previewable @State var text = ""
+    @Previewable @State var isInternal = true
+    VStack(spacing: 20) {
+        MessageComposer(text: $text, isInternal: $isInternal) {}
+        MessageComposer(text: .constant("Thanks, we're on it."), isInternal: .constant(false)) {}
+        MessageComposer(text: $text) {}
+    }
+    .padding()
+}
