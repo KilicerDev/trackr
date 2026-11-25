@@ -89,6 +89,12 @@ extension API {
     public struct Created: Codable, Sendable {
         public let id: String
     }
+
+    public struct CreatedTask: Codable, Sendable {
+        /// Task UUID.
+        public let id: String
+        public let displayId: String
+    }
 }
 
 // MARK: - Endpoints
@@ -126,6 +132,26 @@ public struct TicketPatch: Encodable, Sendable {
     }
 }
 
+/// POST body for turning a ticket into a task.
+public struct TaskFromTicket: Encodable, Sendable {
+    public var title: String
+    public var projectKey: String
+    public var description: String?
+    public var priority: TaskPriority.RawValue?
+    public var type: TaskType.RawValue?
+    public var assigneeIds: [String]?
+
+    public init(title: String, projectKey: String, description: String? = nil,
+                priority: TaskPriority? = nil, type: TaskType? = nil, assigneeIds: [String]? = nil) {
+        self.title = title
+        self.projectKey = projectKey
+        self.description = description
+        self.priority = priority?.rawValue
+        self.type = type?.rawValue
+        self.assigneeIds = assigneeIds
+    }
+}
+
 extension APIClient {
     public func tickets(segment: TicketSegment) async throws -> API.TicketList {
         try await get("/api/v1/tickets", query: [URLQueryItem(name: "segment", value: segment.rawValue)])
@@ -137,6 +163,12 @@ extension APIClient {
 
     public func updateTicket(id: String, _ change: TicketPatch) async throws {
         let _: API.OK = try await patch("/api/v1/tickets/\(id)", body: change)
+    }
+
+    /// Converts the ticket into a linked task (team only). The server carries
+    /// the checklist over, shares attachments and leaves an internal note.
+    public func createTask(fromTicket id: String, _ draft: TaskFromTicket) async throws -> API.CreatedTask {
+        try await post("/api/v1/tickets/\(id)/tasks", body: draft)
     }
 
     /// Whole-array replace; open to every ticket participant.

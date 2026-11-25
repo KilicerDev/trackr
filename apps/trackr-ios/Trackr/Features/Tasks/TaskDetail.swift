@@ -121,9 +121,17 @@ struct TaskDetail: View {
                 }
             }
             DetailDivider()
-            DueRow(day: task.due, isClosed: task.taskStatus.isClosed, isEnabled: canEdit) { change in
+            DateRow(label: "Due", day: task.due, urgency: (task.taskStatus.isClosed, true),
+                    isEnabled: canEdit) { change in
                 edit(TaskPatch(due: change)) {
                     if case .set(let day) = change { $0.due = day } else { $0.due = nil }
+                }
+            }
+            DetailDivider()
+            // Plans the task into *my* week — needs only read access.
+            DateRow(label: "Planned", day: task.plannedFor, isEnabled: extras != nil) { change in
+                edit(TaskPatch(plannedFor: change)) {
+                    if case .set(let day) = change { $0.plannedFor = day } else { $0.plannedFor = nil }
                 }
             }
             DetailDivider()

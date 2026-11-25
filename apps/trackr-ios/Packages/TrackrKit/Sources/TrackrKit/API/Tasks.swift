@@ -74,7 +74,8 @@ extension API {
         public let loggedMinutes: Int?
         public var checklistDone: Int?
         public var checklistTotal: Int?
-        public let plannedFor: String?
+        /// Day this task is planned into the caller's week, "yyyy-MM-dd".
+        public var plannedFor: String?
         public let sourceTicket: SourceTicket?
 
         enum CodingKeys: String, CodingKey {
@@ -142,12 +143,15 @@ public struct TaskPatch: Encodable, Sendable {
     public var tags: [String]?
     public var checklist: [API.ChecklistEntry]?
     public var assigneeIds: [String]?
+    /// Plans the task into the caller's week (day), or takes it out.
+    public var plannedFor: FieldChange<String>?
 
     public init(
         status: TaskStatus? = nil, priority: TaskPriority? = nil, type: TaskType? = nil,
         title: String? = nil, description: String? = nil,
         due: FieldChange<String>? = nil, estimate: FieldChange<Int>? = nil,
-        tags: [String]? = nil, checklist: [API.ChecklistEntry]? = nil, assigneeIds: [String]? = nil
+        tags: [String]? = nil, checklist: [API.ChecklistEntry]? = nil, assigneeIds: [String]? = nil,
+        plannedFor: FieldChange<String>? = nil
     ) {
         self.status = status?.rawValue
         self.priority = priority?.rawValue
@@ -159,6 +163,7 @@ public struct TaskPatch: Encodable, Sendable {
         self.tags = tags
         self.checklist = checklist
         self.assigneeIds = assigneeIds
+        self.plannedFor = plannedFor
     }
 }
 

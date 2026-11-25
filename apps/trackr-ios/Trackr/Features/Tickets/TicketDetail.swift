@@ -14,6 +14,7 @@ struct TicketDetail: View {
     @State private var isInternal = false
     @State private var isSending = false
     @State private var isEditingDescription = false
+    @State private var isCreatingTask = false
     @State private var editError: String?
 
     private var store: TicketStore { workspace.tickets }
@@ -38,6 +39,26 @@ struct TicketDetail: View {
                 }
                 .composerBar(isShown: extras?.canComment == true) { composer(proxy: proxy) }
                 .task { await loadExtras() }
+            }
+            .toolbar {
+                // Team only (same check as internal notes).
+                if extras?.canInternalNote == true {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        // Text, not an icon: no symbol says "task from ticket".
+                        Button("Create Task") { isCreatingTask = true }
+                    }
+                }
+            }
+            .sheet(isPresented: $isCreatingTask) {
+                CreateTaskFromTicketSheet(ticket: ticket, assignable: extras?.assignableUsers ?? []) { _ in
+                    Task {
+                        // Linked task + internal note show up in the detail;
+                        // the new task joins the task board.
+                        await loadExtras()
+                        await workspace.tasks.load()
+                        await store.load()
+                    }
+                }
             }
             .errorAlert("Couldn't Update Ticket", message: $editError)
         }

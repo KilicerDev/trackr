@@ -325,21 +325,28 @@ private struct ChecklistItemRow: View {
     }
 }
 
-/// "Due" row: a compact date picker, ✕ to clear; "Add" when unset.
-struct DueRow: View {
+/// A day field row ("Due", "Planned"): compact date picker, ✕ to clear,
+/// "Add" when unset. `urgency` tints the read-only value like a due date.
+struct DateRow: View {
+    let label: LocalizedStringKey
     let day: String?
-    let isClosed: Bool
+    var urgency: (isClosed: Bool, enabled: Bool) = (false, false)
     let isEnabled: Bool
     let save: (FieldChange<String>) -> Void
 
     var body: some View {
-        DetailRow(label: "Due") {
+        DetailRow(label: label) {
             if !isEnabled {
-                if day == nil { Text("None").foregroundStyle(.secondary) }
-                else { DueLabel(day: day, isClosed: isClosed) }
+                if day == nil {
+                    Text("None").foregroundStyle(.secondary)
+                } else if urgency.enabled {
+                    DueLabel(day: day, isClosed: urgency.isClosed)
+                } else if let date = Day.date(from: day) {
+                    Text(date, format: .dateTime.day().month(.abbreviated)).font(.mono(.body))
+                }
             } else if let date = Day.date(from: day) {
                 HStack(spacing: 6) {
-                    DatePicker("Due", selection: Binding(
+                    DatePicker(label, selection: Binding(
                         get: { date },
                         set: { save(.set(Day.string(from: $0))) }
                     ), displayedComponents: .date)
@@ -348,7 +355,7 @@ struct DueRow: View {
                         Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Remove Due Date")
+                    .accessibilityLabel("Clear")
                 }
             } else {
                 Button("Add") { save(.set(Day.string(from: .now))) }

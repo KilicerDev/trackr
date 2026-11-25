@@ -74,6 +74,10 @@ public final class TicketStore {
         if patch.assigneeIds != nil { await load() }
     }
 
+    public func createTask(from id: String, _ draft: TaskFromTicket) async throws -> API.CreatedTask {
+        try await client.createTask(fromTicket: id, draft)
+    }
+
     public func setChecklist(_ checklist: [API.ChecklistEntry], for id: String) async throws {
         try await optimistically(id, apply: { $0.checklist = checklist }) {
             try await self.client.setTicketChecklist(id: id, checklist)
