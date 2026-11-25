@@ -34,7 +34,7 @@ struct MessageComposer: View {
                         Image(systemName: internalOn ? "lock" : "lock.open")
                             .font(.system(size: 18, weight: .medium))
                             .foregroundStyle(internalOn ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
-                            .frame(width: 40, height: 40)
+                            .frame(width: 32, height: 40)
                             .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
@@ -56,7 +56,7 @@ struct MessageComposer: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Send")
             }
-            .padding(.leading, internalOn ? 4 : 0)
+            .padding(.leading, internalOn ? 6 : 0)
             .background(Color.accentColor.opacity(internalOn ? 0.16 : 0), in: .capsule)
             .padding(4)
         }
