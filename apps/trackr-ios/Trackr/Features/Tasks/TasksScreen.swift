@@ -20,6 +20,7 @@ enum TaskLayout: String, CaseIterable {
 
 struct TasksScreen: View {
     @Environment(Workspace.self) private var workspace
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     @AppStorage("tasks.layout") private var layout: TaskLayout = .board
     @AppStorage("tasks.board.columns") private var columns: TaskGrouping = .project
@@ -28,7 +29,9 @@ struct TasksScreen: View {
 
     @State private var query = TaskQuery()
     @State private var folds = FoldState()
-    @State private var selection: API.Task.ID?
+    /// Per window, so rotating (which rebuilds the shell) and relaunching
+    /// keep the open task.
+    @SceneStorage("tasks.selection") private var selection: API.Task.ID?
     @State private var editError: String?
 
     private var store: TaskStore { workspace.tasks }
@@ -115,8 +118,14 @@ struct TasksScreen: View {
 
     // MARK: - State
 
+    /// On iPhone the inspector is a sheet the user can swipe away. On iPad
+    /// it only closes via the ✕ button (which clears `selection` itself); a
+    /// `false` from the system there comes from the shell rebuilding on
+    /// rotation and must not drop the open task.
     private var isInspecting: Binding<Bool> {
-        Binding(get: { selection != nil }, set: { if !$0 { selection = nil } })
+        Binding(get: { selection != nil }, set: { presented in
+            if !presented, sizeClass == .compact { selection = nil }
+        })
     }
 
     private var scopeBinding: Binding<TaskScope> {
