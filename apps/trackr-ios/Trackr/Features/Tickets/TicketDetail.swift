@@ -71,7 +71,7 @@ struct TicketDetail: View {
                              isEnabled: canEdit) { PriorityBars(priority: $0) } select: { priority in
                         edit { try await store.setPriority(priority, for: ticketID) }
                     }
-                    if let tags = ticket.tags { TagChips(tags: tags) }
+                    if let tags = ticket.tags { TagChips(tags: tags, size: .pill) }
                 }
             }
             .scrollClipDisabled()
