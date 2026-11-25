@@ -49,6 +49,10 @@ struct BucketHeader: View {
                 Text(title)
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    // The title gets its width first; the hairline only takes
+                    // what's left (as equals it squeezed the title into a wrap).
+                    .layoutPriority(1)
                 Text("\(count)")
                     .font(.mono())
                     .foregroundStyle(.tertiary)
