@@ -113,7 +113,7 @@ struct TaskFormSheet: View {
                     } else if projects.isEmpty {
                         ProgressView().controlSize(.small)
                     } else {
-                        Text("Choose").foregroundStyle(Color.brand).fontWeight(.medium)
+                        Text("Choose").foregroundStyle(.secondary)
                     }
                 }
                 DetailDivider()

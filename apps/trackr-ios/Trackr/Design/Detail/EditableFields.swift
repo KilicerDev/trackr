@@ -73,6 +73,7 @@ struct EditableDescription: View {
                             .focused($isFocused)
                         Button("Done") { isFocused = false }
                             .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.primary)
                     }
                     .padding(.vertical, 12)
                     .onChange(of: isFocused) { if !isFocused { finish() } }
@@ -138,7 +139,7 @@ struct AssigneesRow: View {
             } label: {
                 if selected.isEmpty {
                     Text(isEnabled ? "Add" : "None")
-                        .foregroundStyle(isEnabled ? Color.accentColor : .secondary)
+                        .foregroundStyle(.secondary)
                 } else {
                     PeopleLine(users: selected.map(user))
                         .foregroundStyle(.primary)
@@ -359,6 +360,7 @@ struct DateRow: View {
                 }
             } else {
                 Button("Add") { save(.set(Day.string(from: .now))) }
+                    .foregroundStyle(.secondary) // neutral, not the accent
             }
         }
     }
@@ -382,9 +384,10 @@ struct EstimateRow: View {
             } label: {
                 Text(minutes.map(Self.label) ?? (isEnabled ? "Add" : "None"))
                     .font(minutes == nil ? .body : .mono(.body))
+                    .foregroundStyle(minutes == nil ? .secondary : .primary)
             }
-            // A Menu tints its label: accent for "Add", plain for a value.
-            .tint(minutes == nil && isEnabled ? Color.accentColor : .primary)
+            // A Menu tints its label with the accent — keep it neutral.
+            .tint(.primary)
             .disabled(!isEnabled)
         }
     }
