@@ -1,17 +1,22 @@
 import Foundation
 import Observation
 
-/// The workspace's tickets for the current segment, plus edits and replies.
-/// Same shape as TaskStore.
+/// The workspace's tickets for the current segment, details, edits and
+/// replies. Same request rules as TaskStore: one list request at a time,
+/// details kept for a minute, writes refetch only the touched ticket.
 @Observable @MainActor
 public final class TicketStore {
     public private(set) var tickets: [API.Ticket] = []
     /// Display directory for assignee/customer ids in `tickets`.
     public private(set) var users: [String: API.DisplayUser] = [:]
+    /// Detail (messages, permissions, authors) by ticket id.
+    public private(set) var details: [String: API.TicketDetail] = [:]
     public private(set) var state: LoadState = .idle
     public private(set) var segment: TicketSegment = .mine
 
     private let client: APIClient
+    @ObservationIgnored private let listFlight = SingleFlight()
+    @ObservationIgnored private var detailTimes = FetchTimes(maxAge: 60)
 
     init(client: APIClient) {
         self.client = client
@@ -33,24 +38,42 @@ public final class TicketStore {
 
     // MARK: - Loading
 
+    /// The list. A call while one is in flight joins it.
     public func load(segment: TicketSegment? = nil) async {
         if let segment { self.segment = segment }
-        let previous = state
-        state = .loading
-        do {
-            let list = try await client.tickets(segment: self.segment)
-            tickets = list.tickets
-            users = list.users
-            state = .loaded
-        } catch where error.isCancellation {
-            state = previous
-        } catch {
-            state = .failed(error.localizedDescription)
+        await listFlight.run { [self] in
+            let previous = state
+            state = .loading
+            do {
+                let list = try await client.tickets(segment: self.segment)
+                tickets = list.tickets
+                users = list.users
+                detailTimes.reset() // an explicit reload refreshes details too
+                state = .loaded
+            } catch where error.isCancellation {
+                state = previous
+            } catch {
+                state = .failed(error.localizedDescription)
+            }
         }
     }
 
-    public func detail(id: String) async throws -> API.TicketDetail {
-        try await client.ticket(id: id)
+    /// The detail, from memory if fetched within the last minute.
+    public func loadDetail(id: String) async throws {
+        guard !detailTimes.isFresh(id) || details[id] == nil else { return }
+        try await refreshDetail(id: id)
+    }
+
+    /// Fetches one ticket with its conversation and updates its list entry
+    /// (message count, last activity, status the server may have changed).
+    public func refreshDetail(id: String) async throws {
+        let detail = try await client.ticket(id: id)
+        details[id] = detail
+        detailTimes.mark(id)
+        users.merge(detail.authors) { current, _ in current }
+        if let index = tickets.firstIndex(where: { $0.id == id }) {
+            tickets[index] = detail.ticket
+        }
     }
 
     // MARK: - Edits
@@ -69,13 +92,8 @@ public final class TicketStore {
 
     /// Any field change, optimistic with rollback (see TaskStore.edit).
     public func edit(_ id: String, _ patch: TicketPatch, apply: (inout API.Ticket) -> Void) async throws {
+        if let ids = patch.assigneeIds { rememberNames(of: ids, from: details[id]) }
         try await optimistically(id, apply: apply) { try await self.client.updateTicket(id: id, patch) }
-        // A newly assigned person isn't in the list's user directory yet.
-        if patch.assigneeIds != nil { await load() }
-    }
-
-    public func createTask(from id: String, _ draft: TaskFromTicket) async throws -> API.CreatedTask {
-        try await client.createTask(fromTicket: id, draft)
     }
 
     public func setChecklist(_ checklist: [API.ChecklistEntry], for id: String) async throws {
@@ -84,11 +102,26 @@ public final class TicketStore {
         }
     }
 
-    /// Posts a reply or internal note, then refreshes the list so counts and
-    /// "last activity" (and server-side status changes) are current.
+    /// Posts a reply or internal note, then refetches only this ticket.
     public func reply(to id: String, body: String, internal: Bool) async throws {
         _ = try await client.postTicketMessage(id: id, body: body, internal: `internal`)
-        await load()
+        try await refreshDetail(id: id)
+    }
+
+    /// Converts the ticket into a task, then refetches the ticket (linked
+    /// task, internal note). The caller adds the task to the task store.
+    public func createTask(from id: String, _ draft: TaskFromTicket) async throws -> API.CreatedTask {
+        let created = try await client.createTask(fromTicket: id, draft)
+        try await refreshDetail(id: id)
+        return created
+    }
+
+    // MARK: - Private
+
+    private func rememberNames(of ids: [String], from detail: API.TicketDetail?) {
+        for id in ids where users[id] == nil {
+            if let user = detail?.displayUser(id) { users[id] = user }
+        }
     }
 
     private func optimistically(

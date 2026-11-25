@@ -53,6 +53,11 @@ Rules of thumb:
 - **Look:** native iOS controls and system colors. trackr-specific are only
   the accent, the web taxonomy colors and mono for keys/dates/counts — use
   the `Design/` pieces instead of re-styling per screen.
+- **Go easy on the server.** Stores send one list request at a time, keep
+  details for a minute (reopening or rotating costs nothing), and after a
+  write refetch only the touched item — never the whole list. Explicit
+  pull to refresh is the only full reload. New screens follow the same
+  rules (see `TaskStore`, `RequestThrottle.swift`).
 - **New endpoint** → `TrackrKit/API/<Domain>.swift` (shapes + `APIClient`
   extension side by side). Map to UI models in the app, not in the DTOs.
 - Swift 6 language mode; the app target defaults to `@MainActor`.

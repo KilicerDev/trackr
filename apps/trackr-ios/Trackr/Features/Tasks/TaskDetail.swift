@@ -9,7 +9,7 @@ struct TaskDetail: View {
     @Environment(Workspace.self) private var workspace
     /// Permissions + full author directory; the task itself comes from the
     /// store so list and detail never disagree.
-    @State private var extras: API.TaskDetail?
+    private var extras: API.TaskDetail? { store.details[taskID] }
     @State private var draft = ""
     @State private var isSending = false
     @State private var editError: String?
@@ -64,7 +64,8 @@ struct TaskDetail: View {
                 }
             }
             .task {
-                do { extras = try await store.detail(id: taskID) }
+                // From memory if this task was opened within the last minute.
+                do { try await store.loadDetail(id: taskID) }
                 catch where error.isCancellation {} // view restarted its task
                 catch { editError = error.localizedDescription }
             }

@@ -9,7 +9,7 @@ struct TicketDetail: View {
     @Environment(Workspace.self) private var workspace
     /// Messages, permissions, authors. The ticket itself comes from the
     /// store so list and detail never disagree.
-    @State private var extras: API.TicketDetail?
+    private var extras: API.TicketDetail? { store.details[ticketID] }
     @State private var draft = ""
     @State private var isInternal = false
     @State private var isSending = false
@@ -64,17 +64,15 @@ struct TicketDetail: View {
                     candidates: { _ in extras?.assignableUsers ?? [] }
                 ) { draft in
                     guard let projectKey = draft.projectKey else { return }
-                    _ = try await store.createTask(from: ticketID, TaskFromTicket(
+                    let created = try await store.createTask(from: ticketID, TaskFromTicket(
                         title: draft.title, projectKey: projectKey,
                         description: draft.description.isEmpty ? nil : draft.description,
                         priority: draft.priority, type: draft.type,
                         assigneeIds: draft.assignees.isEmpty ? nil : draft.assignees
                     ))
-                    // Linked task + internal note show up here; the task
-                    // joins the board.
-                    await loadExtras()
-                    await workspace.tasks.load()
-                    await store.load()
+                    // The store refetched this ticket (linked task, note);
+                    // just the new task goes onto the board — no list reloads.
+                    try? await workspace.tasks.refreshDetail(id: created.id)
                 }
             }
             .errorAlert("Couldn't Update Ticket", message: $editError)
@@ -217,8 +215,9 @@ struct TicketDetail: View {
 
     private static let bottomID = "conversation-bottom"
 
+    /// From memory if this ticket was opened within the last minute.
     private func loadExtras() async {
-        do { extras = try await store.detail(id: ticketID) }
+        do { try await store.loadDetail(id: ticketID) }
         catch where error.isCancellation {} // view restarted its task
         catch { editError = error.localizedDescription }
     }
@@ -237,9 +236,8 @@ struct TicketDetail: View {
         isSending = true
         defer { isSending = false }
         do {
-            try await store.reply(to: ticketID, body: text, internal: isInternal)
+            try await store.reply(to: ticketID, body: text, internal: isInternal) // refetches the thread
             draft = ""
-            await loadExtras()
             withAnimation { proxy.scrollTo(Self.bottomID, anchor: .bottom) }
         } catch {
             editError = error.localizedDescription
