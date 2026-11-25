@@ -44,6 +44,17 @@ extension Color {
     }
 }
 
+extension Color {
+    /// Detail panel (inspector / sheet): a step darker than the board's
+    /// grouped grey so the two areas read apart, light enough that the white
+    /// cards and fields on it keep a soft contrast.
+    static let panelBackground = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 0x16 / 255, green: 0x16 / 255, blue: 0x18 / 255, alpha: 1)
+            : UIColor(red: 0xE8 / 255, green: 0xE8 / 255, blue: 0xED / 255, alpha: 1)
+    })
+}
+
 extension TaskStatus {
     var color: Color { Color(hex: colorHex) }
 }

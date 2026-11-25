@@ -128,13 +128,7 @@ struct InspectorStack<Content: View, Detail: View>: View {
         if isCompact {
             NavigationStack { content() }
                 .inspector(isPresented: isPresented) {
-                    if let selection {
-                        // The sheet itself is white; grey under DetailForm's
-                        // white cards (the iPad panel keeps its material).
-                        NavigationStack {
-                            panel(selection).background(Color(.systemGroupedBackground))
-                        }
-                    }
+                    if let selection { NavigationStack { panel(selection) } }
                 }
         } else {
             NavigationStack {
@@ -149,6 +143,8 @@ struct InspectorStack<Content: View, Detail: View>: View {
     private func panel(_ id: String) -> some View {
         detail(id)
             .id(id)
+            // Own grey instead of the inspector's material/the sheet's white.
+            .background(Color.panelBackground.ignoresSafeArea())
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Close", systemImage: "xmark") { selection = nil }

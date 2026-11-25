@@ -60,8 +60,8 @@ struct MessageComposer: View {
             .background(Color.accentColor.opacity(internalOn ? 0.16 : 0), in: .capsule)
             .padding(4)
         }
-        // Solid, not a translucent fill: it sits on the bar's fade effect.
-        .background(Color(.systemGray5), in: .rect(cornerRadius: 24))
+        // White like the cards (solid: it sits on the bar's fade effect).
+        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 24))
     }
 }
 
