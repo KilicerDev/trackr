@@ -79,8 +79,16 @@ struct TasksScreen: View {
             }
             .task { if store.state == .idle { await store.load() } }
             .sheet(isPresented: $isCreating) {
-                // Open the new task right away.
-                NewTaskSheet { selection = $0 }
+                TaskFormSheet(initial: TaskDraft(), candidates: projectMembers) { draft in
+                    guard let projectKey = draft.projectKey else { return }
+                    let task = try await store.create(NewTask(
+                        title: draft.title, projectKey: projectKey,
+                        description: draft.description.isEmpty ? nil : draft.description,
+                        priority: draft.priority, type: draft.type,
+                        assigneeIds: draft.assignees.isEmpty ? nil : draft.assignees
+                    ))
+                    selection = task.id // open the new task right away
+                }
             }
         } detail: { id in
             if store.task(id: id) != nil { TaskDetail(taskID: id) }
@@ -109,6 +117,12 @@ struct TasksScreen: View {
             do { try await store.setStatus(status, for: task.id) }
             catch { editError = error.localizedDescription }
         }
+    }
+
+    /// Assignable people for a new task: the project's members.
+    private func projectMembers(_ projectKey: String?) -> [API.PickerUser] {
+        let members = projectKey.flatMap(workspace.projects.project(key:))?.members ?? []
+        return members.map { API.PickerUser(id: $0.id, name: $0.name, color: store.users[$0.id]?.color ?? "") }
     }
 
     private var scopeBinding: Binding<TaskScope> {

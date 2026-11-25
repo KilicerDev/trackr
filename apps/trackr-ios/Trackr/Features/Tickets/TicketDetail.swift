@@ -51,14 +51,30 @@ struct TicketDetail: View {
                 }
             }
             .sheet(isPresented: $isCreatingTask) {
-                CreateTaskFromTicketSheet(ticket: ticket, assignable: extras?.assignableUsers ?? []) { _ in
-                    Task {
-                        // Linked task + internal note show up in the detail;
-                        // the new task joins the task board.
-                        await loadExtras()
-                        await workspace.tasks.load()
-                        await store.load()
-                    }
+                TaskFormSheet(
+                    sourceTicketKey: ticket.key,
+                    initial: TaskDraft(
+                        title: ticket.subject,
+                        description: ticket.description ?? "",
+                        type: ticket.ticketCategory == .technicalIssue ? .bug
+                            : ticket.ticketCategory == .featureRequest ? .feature : .task,
+                        priority: ticket.ticketPriority,
+                        assignees: ticket.assignees ?? []
+                    ),
+                    candidates: { _ in extras?.assignableUsers ?? [] }
+                ) { draft in
+                    guard let projectKey = draft.projectKey else { return }
+                    _ = try await store.createTask(from: ticketID, TaskFromTicket(
+                        title: draft.title, projectKey: projectKey,
+                        description: draft.description.isEmpty ? nil : draft.description,
+                        priority: draft.priority, type: draft.type,
+                        assigneeIds: draft.assignees.isEmpty ? nil : draft.assignees
+                    ))
+                    // Linked task + internal note show up here; the task
+                    // joins the board.
+                    await loadExtras()
+                    await workspace.tasks.load()
+                    await store.load()
                 }
             }
             .errorAlert("Couldn't Update Ticket", message: $editError)

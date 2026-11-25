@@ -74,6 +74,7 @@ struct AppShell: View {
     private func screen(for section: AppSection) -> some View {
         SectionScreen(section: section)
             .environment(\.horizontalSizeClass, sizeClass)
+            .environment(\.isWideWindow, sizeClass == .regular)
     }
 
     private var visibleSections: [AppSection] {
@@ -86,6 +87,11 @@ struct AppShell: View {
 }
 
 extension EnvironmentValues {
+    /// Whether the app window is wide (iPad, unfolded Duo). Unlike the size
+    /// class it stays true inside sheets and inspectors, which report
+    /// compact for their own narrow width.
+    @Entry var isWideWindow = false
+
     /// How far the iPad's floating bottom tab bar reaches into panels that
     /// don't get its safe area (the inspector); 0 elsewhere. Use it as plain
     /// padding on bottom-pinned controls (a composer) — never as the
