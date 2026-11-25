@@ -69,6 +69,34 @@ struct MessageComposer: View {
     }
 }
 
+extension View {
+    /// Pins a composer to the bottom of a detail panel: native bottom bar
+    /// without its edge fade (the field floats over the content), kept
+    /// above the iPad's floating tab bar where it reaches into the panel.
+    func composerBar<Composer: View>(isShown: Bool, @ViewBuilder composer: () -> Composer) -> some View {
+        modifier(ComposerBar(isShown: isShown, composer: composer()))
+    }
+}
+
+private struct ComposerBar<Composer: View>: ViewModifier {
+    let isShown: Bool
+    let composer: Composer
+    @Environment(\.floatingTabBarInset) private var tabBarInset
+
+    func body(content: Content) -> some View {
+        content
+            .safeAreaBar(edge: .bottom) {
+                if isShown {
+                    composer
+                        .padding(.horizontal)
+                        .padding(.top, 8)
+                        .padding(.bottom, 8 + tabBarInset)
+                }
+            }
+            .scrollEdgeEffectHidden(true, for: .bottom)
+    }
+}
+
 #Preview {
     @Previewable @State var text = ""
     @Previewable @State var isInternal = true

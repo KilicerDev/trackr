@@ -10,6 +10,8 @@ struct TaskDetail: View {
     /// Permissions + full author directory; the task itself comes from the
     /// store so list and detail never disagree.
     @State private var extras: API.TaskDetail?
+    @State private var draft = ""
+    @State private var isSending = false
     @State private var editError: String?
 
     private var store: TaskStore { workspace.tasks }
@@ -17,42 +19,50 @@ struct TaskDetail: View {
 
     var body: some View {
         if let task = store.task(id: taskID) {
-            DetailScroll {
-                header(task)
-                properties(task)
-                if let description = task.description, !description.isEmpty {
-                    DetailSection(title: "Description") {
-                        DetailCard {
-                            MarkdownText(description)
-                                .font(.callout)
-                                .textSelection(.enabled)
-                                .padding(.vertical, 14)
-                        }
-                    }
-                }
-                if let checklist = task.checklist, !checklist.isEmpty {
-                    ChecklistCard(items: checklist)
-                }
-                if let ticket = task.sourceTicket {
-                    DetailSection(title: "Linked ticket") {
-                        DetailCard {
-                            HStack(spacing: 8) {
-                                Image(systemName: "lifepreserver").foregroundStyle(.secondary)
-                                Text(ticket.displayId).font(.mono(.footnote)).foregroundStyle(.secondary)
-                            }
-                            .padding(.vertical, 13)
-                        }
-                    }
-                }
-                if let comments = task.comments, !comments.isEmpty {
-                    DetailSection(title: "Comments", trailing: "\(comments.count)") {
-                        VStack(spacing: 10) {
-                            ForEach(Array(comments.enumerated()), id: \.offset) { _, comment in
-                                MessageCard(author: user(comment.user),
-                                            timestamp: comment.createdAt ?? comment.date,
-                                            text: comment.text)
+            ScrollViewReader { proxy in
+                DetailScroll {
+                    header(task)
+                    properties(task)
+                    if let description = task.description, !description.isEmpty {
+                        DetailSection(title: "Description") {
+                            DetailCard {
+                                MarkdownText(description)
+                                    .font(.callout)
+                                    .textSelection(.enabled)
+                                    .padding(.vertical, 14)
                             }
                         }
+                    }
+                    if let checklist = task.checklist, !checklist.isEmpty {
+                        ChecklistCard(items: checklist)
+                    }
+                    if let ticket = task.sourceTicket {
+                        DetailSection(title: "Linked ticket") {
+                            DetailCard {
+                                HStack(spacing: 8) {
+                                    Image(systemName: "lifepreserver").foregroundStyle(.secondary)
+                                    Text(ticket.displayId).font(.mono(.footnote)).foregroundStyle(.secondary)
+                                }
+                                .padding(.vertical, 13)
+                            }
+                        }
+                    }
+                    if let comments = task.comments, !comments.isEmpty {
+                        DetailSection(title: "Comments", trailing: "\(comments.count)") {
+                            VStack(spacing: 10) {
+                                ForEach(Array(comments.enumerated()), id: \.offset) { _, comment in
+                                    MessageCard(author: user(comment.user),
+                                                timestamp: comment.createdAt ?? comment.date,
+                                                text: comment.text)
+                                }
+                            }
+                        }
+                    }
+                    Color.clear.frame(height: 1).id(Self.bottomID)
+                }
+                .composerBar(isShown: extras?.canComment == true) {
+                    MessageComposer(text: $draft, publicPrompt: "Add a comment…", isSending: isSending) {
+                        Task { await send(proxy: proxy) }
                     }
                 }
             }
@@ -117,6 +127,22 @@ struct TaskDetail: View {
     }
 
     // MARK: - Helpers
+
+    private static let bottomID = "comments-bottom"
+
+    private func send(proxy: ScrollViewProxy) async {
+        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        isSending = true
+        defer { isSending = false }
+        do {
+            try await store.comment(on: taskID, body: text)
+            draft = ""
+            withAnimation { proxy.scrollTo(Self.bottomID, anchor: .bottom) }
+        } catch {
+            editError = error.localizedDescription
+        }
+    }
 
     /// Runs a store edit; failures show the alert.
     private func edit(_ change: @escaping () async throws -> Void) {

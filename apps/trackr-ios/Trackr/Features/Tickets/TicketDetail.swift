@@ -7,7 +7,6 @@ struct TicketDetail: View {
     let ticketID: API.Ticket.ID
 
     @Environment(Workspace.self) private var workspace
-    @Environment(\.floatingTabBarInset) private var tabBarInset
     /// Messages, permissions, authors. The ticket itself comes from the
     /// store so list and detail never disagree.
     @State private var extras: API.TicketDetail?
@@ -33,12 +32,7 @@ struct TicketDetail: View {
                     }
                     conversation(ticket)
                 }
-                // Native bottom bar for the composer, without its edge fade:
-                // the field alone floats over the conversation.
-                .safeAreaBar(edge: .bottom) {
-                    if extras?.canComment == true { composer(proxy: proxy) }
-                }
-                .scrollEdgeEffectHidden(true, for: .bottom)
+                .composerBar(isShown: extras?.canComment == true) { composer(proxy: proxy) }
                 .task { await loadExtras() }
             }
             .errorAlert("Couldn't Update Ticket", message: $editError)
@@ -156,9 +150,6 @@ struct TicketDetail: View {
         ) {
             Task { await send(proxy: proxy) }
         }
-        .padding(.horizontal)
-        .padding(.top, 8)
-        .padding(.bottom, 8 + tabBarInset) // stays above the iPad's floating tab bar
     }
 
     // MARK: - Actions

@@ -61,6 +61,12 @@ public final class TaskStore {
         try await update(id, TaskPatch(priority: priority)) { $0.priority = priority.rawValue }
     }
 
+    /// Posts a comment, then reloads so the task's thread includes it.
+    public func comment(on id: String, body: String) async throws {
+        try await client.commentOnTask(id: id, body: body)
+        await load()
+    }
+
     private func update(_ id: String, _ patch: TaskPatch, apply: (inout API.Task) -> Void) async throws {
         guard let index = tasks.firstIndex(where: { $0.id == id }) else { return }
         let previous = tasks[index]

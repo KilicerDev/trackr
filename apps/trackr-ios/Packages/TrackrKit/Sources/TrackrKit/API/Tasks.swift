@@ -124,6 +124,12 @@ extension APIClient {
         try await get("/api/v1/tasks/\(id)")
     }
 
+    public func commentOnTask(id: String, body: String) async throws {
+        struct Body: Encodable { let body: String }
+        struct Ignored: Decodable {}
+        let _: Ignored = try await post("/api/v1/tasks/\(id)/comments", body: Body(body: body))
+    }
+
     public func updateTask(id: String, _ change: TaskPatch) async throws {
         let _: API.OK = try await patch("/api/v1/tasks/\(id)", body: change)
     }
