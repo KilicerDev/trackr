@@ -23,12 +23,16 @@ struct TasksScreen: View {
     @SceneStorage("tasks.selection") private var selection: API.Task.ID?
     @State private var editError: String?
     @State private var isCreating = false
+    /// Saved view (web "Views" preset) currently applied; empty = none.
+    @AppStorage("tasks.savedView") private var activeViewID = ""
 
     private var store: TaskStore { workspace.tasks }
 
     var body: some View {
         InspectorStack(selection: $selection, isCompact: sizeClass == .compact) {
-            let tasks = store.tasks.filter { $0.matches(search: search) }
+            let tasks = store.tasks.filter { task in
+                task.matches(search: search) && (activeView?.config.matches(task) ?? true)
+            }
             let titles = GroupTitles(users: store.users, projectNames: workspace.projects.names)
             Group {
                 switch settings.layout {
@@ -69,9 +73,16 @@ struct TasksScreen: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     BoardOptionsMenu(settings: settings, columnOptions: API.Task.columnGroupings,
                                      rowOptions: API.Task.rowGroupings) {
-                        Picker("Show", selection: scopeBinding) {
-                            Text("My Tasks").tag(TaskScope.mine)
-                            Text("All Tasks").tag(TaskScope.all)
+                        Picker("Show", selection: showBinding) {
+                            Text("My Tasks").tag("mine")
+                            Text("All Tasks").tag("all")
+                            if !workspace.savedViews.taskViews.isEmpty {
+                                Section("Saved Views") {
+                                    ForEach(workspace.savedViews.taskViews) { view in
+                                        Text(view.name).tag("view:\(view.id)")
+                                    }
+                                }
+                            }
                         }
                         .pickerStyle(.menu)
                     }
@@ -133,7 +144,36 @@ struct TasksScreen: View {
         return members.map { API.PickerUser(id: $0.id, name: $0.name, color: store.users[$0.id]?.color ?? "") }
     }
 
-    private var scopeBinding: Binding<TaskScope> {
-        Binding(get: { store.scope }, set: { scope in Task { await store.load(scope: scope) } })
+    // MARK: - Show (scope or saved view)
+
+    private var activeView: API.SavedTaskView? {
+        activeViewID.isEmpty ? nil : workspace.savedViews.taskView(id: activeViewID)
+    }
+
+    /// One choice: "mine", "all", or "view:<id>". A saved view filters
+    /// locally (no request) over all tasks, like the web page, and brings
+    /// its layout along.
+    private var showBinding: Binding<String> {
+        Binding(
+            get: { activeView.map { "view:\($0.id)" } ?? store.scope.rawValue },
+            set: { value in
+                if value.hasPrefix("view:") {
+                    let id = String(value.dropFirst(5))
+                    activeViewID = id
+                    if let view = workspace.savedViews.taskView(id: id) { apply(view.config) }
+                    if store.scope != .all { Task { await store.load(scope: .all) } }
+                } else if let scope = TaskScope(rawValue: value) {
+                    activeViewID = ""
+                    if scope != store.scope { Task { await store.load(scope: scope) } }
+                }
+            }
+        )
+    }
+
+    private func apply(_ config: API.TaskViewConfig) {
+        settings.layout = config.layoutIsBoard ? .board : .list
+        if API.Task.columnGroupings.contains(config.columns) { settings.columns = config.columns }
+        if API.Task.rowGroupings.contains(config.rows) { settings.rows = config.rows }
+        if API.Task.columnGroupings.contains(config.listGrouping) { settings.listGroup = config.listGrouping }
     }
 }
