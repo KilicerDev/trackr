@@ -46,10 +46,11 @@ struct TicketsScreen: View {
             // its controls, so they can share the row with the tab bar.
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(removing: .title)
-            // Same grey as the board/list below, so the header doesn't read
-            // as a white band.
-            .toolbarBackground(Color(.systemGroupedBackground), for: .navigationBar)
-            .toolbarBackgroundVisibility(.visible, for: .navigationBar)
+            // The navigation container's background shows behind the bar, so
+            // the header has the board's grey instead of a white band. (With
+            // the iPad's top tab bar, the strip behind that bar belongs to the
+            // system tab container and stays white — no API colors it.)
+            .containerBackground(Color(.systemGroupedBackground), for: .navigation)
             .searchable(text: $search, prompt: "Search tickets")
             .searchToolbarBehavior(.minimize)
             .toolbar {
