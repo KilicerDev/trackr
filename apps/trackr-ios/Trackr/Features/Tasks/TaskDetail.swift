@@ -15,7 +15,7 @@ struct TaskDetail: View {
 
     var body: some View {
         if let task = store.task(id: taskID) {
-            Form {
+            DetailForm {
                 header(task)
                 properties(task)
                 if let tags = task.tags, !tags.isEmpty {
@@ -33,10 +33,6 @@ struct TaskDetail: View {
                     commentsSection(comments)
                 }
             }
-            // Solid grouped background: in the inspector the default glass
-            // washes out the section cards.
-            .scrollContentBackground(.hidden)
-            .background(Color(.systemGroupedBackground))
             .task { extras = try? await store.detail(id: taskID) }
             .errorAlert("Couldn't Update Task", message: $editError)
         }

@@ -22,7 +22,7 @@ struct TicketDetail: View {
     var body: some View {
         if let ticket = store.ticket(id: ticketID) {
             ScrollViewReader { proxy in
-                Form {
+                DetailForm {
                     header(ticket)
                     properties(ticket)
                     if let checklist = ticket.checklist, !checklist.isEmpty {
@@ -33,9 +33,7 @@ struct TicketDetail: View {
                     }
                     conversation(ticket)
                 }
-                .scrollContentBackground(.hidden)
-                .background(Color(.systemGroupedBackground))
-                .safeAreaInset(edge: .bottom) {
+                    .safeAreaInset(edge: .bottom) {
                     if extras?.canComment == true { composer(proxy: proxy) }
                 }
                 .task { await loadExtras() }

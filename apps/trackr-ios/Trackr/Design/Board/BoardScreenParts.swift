@@ -128,7 +128,13 @@ struct InspectorStack<Content: View, Detail: View>: View {
         if isCompact {
             NavigationStack { content() }
                 .inspector(isPresented: isPresented) {
-                    if let selection { NavigationStack { panel(selection) } }
+                    if let selection {
+                        // The sheet itself is white; grey under DetailForm's
+                        // white cards (the iPad panel keeps its material).
+                        NavigationStack {
+                            panel(selection).background(Color(.systemGroupedBackground))
+                        }
+                    }
                 }
         } else {
             NavigationStack {
