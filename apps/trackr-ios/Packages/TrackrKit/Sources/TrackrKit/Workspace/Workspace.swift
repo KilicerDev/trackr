@@ -17,6 +17,8 @@ public final class Workspace: Identifiable {
     public private(set) var me: API.Me?
     public private(set) var loadError: String?
 
+    @ObservationIgnored private var live: LiveUpdates?
+
     public nonisolated var host: URL { client.baseURL }
     public nonisolated var id: URL { host }
 
@@ -25,6 +27,32 @@ public final class Workspace: Identifiable {
         tasks = TaskStore(client: client)
         tickets = TicketStore(client: client)
         projects = ProjectStore(client: client)
+    }
+
+    // MARK: - Live updates
+
+    /// Listen for server changes while the app is in the foreground.
+    public func startLiveUpdates() {
+        if live == nil {
+            live = LiveUpdates(client: client) { [weak self] batch in await self?.apply(batch) }
+        }
+        live?.start()
+    }
+
+    /// Disconnect (app in background): no open connection, no traffic.
+    public func stopLiveUpdates() {
+        live?.stop()
+    }
+
+    private func apply(_ batch: LiveUpdates.Batch) async {
+        if batch.inbox, let fresh = try? await client.me() { me = fresh }
+        // Only lists the user has opened; the others load fresh when opened.
+        if tasks.state != .idle {
+            for id in batch.tasks { try? await tasks.refreshDetail(id: id) }
+        }
+        if tickets.state != .idle {
+            for id in batch.tickets { try? await tickets.refreshDetail(id: id, insertIfNew: true) }
+        }
     }
 
     /// Loads the shared directories (projects) if they're missing — e.g. the

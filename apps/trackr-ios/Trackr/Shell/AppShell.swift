@@ -20,6 +20,7 @@ struct AppShell: View {
     @Environment(Workspace.self) private var workspace
     @SceneStorage("shell.section") private var selection: AppSection = .inbox
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.scenePhase) private var scenePhase
 
     /// Narrower regular-width windows get the bottom tab bar.
     private static let sidebarMinWidth: CGFloat = 1100
@@ -31,6 +32,13 @@ struct AppShell: View {
                 .environment(\.horizontalSizeClass, tabBarSizeClass(width: geometry.size.width))
         }
         .task { await workspace.refresh() }
+        // Live updates only while the app is in front; the connection closes
+        // in the background and when this workspace's shell goes away
+        // (sign-out, switching servers).
+        .onChange(of: scenePhase, initial: true) {
+            if scenePhase == .active { workspace.startLiveUpdates() } else { workspace.stopLiveUpdates() }
+        }
+        .onDisappear { workspace.stopLiveUpdates() }
         .onChange(of: visibleSections) {
             if !visibleSections.contains(selection) { selection = .inbox }
         }

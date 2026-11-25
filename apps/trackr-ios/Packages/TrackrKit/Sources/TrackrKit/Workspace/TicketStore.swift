@@ -66,13 +66,16 @@ public final class TicketStore {
 
     /// Fetches one ticket with its conversation and updates its list entry
     /// (message count, last activity, status the server may have changed).
-    public func refreshDetail(id: String) async throws {
+    /// `insertIfNew`: a ticket that just appeared for this user (live event).
+    public func refreshDetail(id: String, insertIfNew: Bool = false) async throws {
         let detail = try await client.ticket(id: id)
         details[id] = detail
         detailTimes.mark(id)
         users.merge(detail.authors) { current, _ in current }
         if let index = tickets.firstIndex(where: { $0.id == id }) {
             tickets[index] = detail.ticket
+        } else if insertIfNew {
+            tickets.append(detail.ticket)
         }
     }
 

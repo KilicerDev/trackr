@@ -57,7 +57,9 @@ Rules of thumb:
   details for a minute (reopening or rotating costs nothing), and after a
   write refetch only the touched item — never the whole list. Explicit
   pull to refresh is the only full reload. New screens follow the same
-  rules (see `TaskStore`, `RequestThrottle.swift`).
+  rules (see `TaskStore`, `RequestThrottle.swift`). Live updates
+  (`LiveUpdates.swift`, server-sent events) follow them too: foreground
+  only, bursts collected for a second, one detail request per changed item.
 - **New endpoint** → `TrackrKit/API/<Domain>.swift` (shapes + `APIClient`
   extension side by side). Map to UI models in the app, not in the DTOs.
 - Swift 6 language mode; the app target defaults to `@MainActor`.
