@@ -22,11 +22,12 @@ struct TaskQueryTests {
         #expect(buckets.map(\.isCollapsedByDefault) == [false, false, false, true])
     }
 
-    @Test func projectBucketsSortedByKey() throws {
+    @Test func projectBucketsUseNamesSortedByName() throws {
         let tasks = try [task("B-1", project: "SIWEB"), task("A-1", project: "MOBILE"), task("B-2", project: "SIWEB")]
-        let buckets = TaskQuery.buckets(tasks, by: .project)
-        #expect(buckets.map(\.title) == ["MOBILE", "SIWEB"])
-        #expect(buckets.last?.tasks.count == 2)
+        let buckets = TaskQuery.buckets(tasks, by: .project, projectNames: ["SIWEB": "Checkout", "MOBILE": "Mobile App"])
+        #expect(buckets.map(\.title) == ["Checkout", "Mobile App"])
+        #expect(buckets.first?.tasks.count == 2)
+        #expect(TaskQuery.buckets(tasks, by: .project).map(\.title) == ["MOBILE", "SIWEB"])
     }
 
     @Test func assigneeBucketsByNameThenUnassigned() throws {

@@ -12,6 +12,7 @@ import Observation
 public final class Workspace: Identifiable {
     public let client: APIClient
     public let tasks: TaskStore
+    public let projects: ProjectStore
     public private(set) var me: API.Me?
     public private(set) var loadError: String?
 
@@ -21,15 +22,19 @@ public final class Workspace: Identifiable {
     public init(client: APIClient) {
         self.client = client
         tasks = TaskStore(client: client)
+        projects = ProjectStore(client: client)
     }
 
-    /// Refreshes `me`. Failures keep the last known value.
+    /// Refreshes `me` and the shared directories (projects). Failures keep
+    /// the last known values.
     public func refresh() async {
+        async let directories: Void = projects.load()
         do {
             me = try await client.me()
             loadError = nil
         } catch {
             loadError = error.localizedDescription
         }
+        await directories
     }
 }

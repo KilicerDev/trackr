@@ -9,6 +9,7 @@ import SwiftUI
 import TrackrKit
 
 struct TaskBoard: View {
+    @Environment(Workspace.self) private var workspace
     let tasks: [API.Task]
     let columns: TaskGrouping
     let rows: TaskGrouping
@@ -20,7 +21,7 @@ struct TaskBoard: View {
     var body: some View {
         ScrollView(.horizontal) {
             LazyHStack(alignment: .top, spacing: 14) {
-                ForEach(TaskQuery.buckets(tasks, by: columns, users: users)) { column in
+                ForEach(TaskQuery.buckets(tasks, by: columns, users: users, projectNames: workspace.projects.names)) { column in
                     TaskBoardColumn(
                         column: column,
                         rows: rows == columns ? .none : rows,

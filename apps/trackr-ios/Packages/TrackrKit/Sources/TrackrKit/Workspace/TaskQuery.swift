@@ -71,13 +71,16 @@ public struct TaskQuery: Equatable, Sendable {
     public static func buckets(
         _ tasks: [API.Task],
         by grouping: TaskGrouping,
-        users: [String: API.DisplayUser] = [:]
+        users: [String: API.DisplayUser] = [:],
+        projectNames: [String: String] = [:]
     ) -> [TaskBucket] {
         let buckets: [TaskBucket] = switch grouping {
         case .project:
-            Set(tasks.map(\.project)).sorted().map { key in
-                TaskBucket(kind: .project(key), title: key, tasks: tasks.filter { $0.project == key })
-            }
+            Set(tasks.map(\.project))
+                .map { key in
+                    TaskBucket(kind: .project(key), title: projectNames[key] ?? key, tasks: tasks.filter { $0.project == key })
+                }
+                .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
         case .status:
             statusOrder.map { status in
                 TaskBucket(kind: .status(status), title: status.label, tasks: tasks.filter { $0.taskStatus == status })

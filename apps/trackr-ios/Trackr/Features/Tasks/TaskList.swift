@@ -4,6 +4,7 @@ import TrackrKit
 /// The "rows" layout: grouped sections with the same collapsible headers
 /// as the board, full width; tapping opens the inspector.
 struct TaskList: View {
+    @Environment(Workspace.self) private var workspace
     let tasks: [API.Task]
     let grouping: TaskGrouping
     let users: [String: API.DisplayUser]
@@ -13,7 +14,7 @@ struct TaskList: View {
 
     var body: some View {
         List {
-            ForEach(TaskQuery.buckets(tasks, by: grouping, users: users)) { bucket in
+            ForEach(TaskQuery.buckets(tasks, by: grouping, users: users, projectNames: workspace.projects.names)) { bucket in
                 let id = "list/\(bucket.id)"
                 let folded = folds.isFolded(id, byDefault: bucket.isCollapsedByDefault)
                 Section {

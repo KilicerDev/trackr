@@ -17,8 +17,8 @@ struct TaskBucketIcon: View {
             AvatarView(user: users[id], size: 18)
         case .assignee(nil):
             Image(systemName: "person.crop.circle.dashed").foregroundStyle(.secondary)
-        case .project:
-            Image(systemName: "square.stack.3d.up").foregroundStyle(.tint)
+        case .project(let key):
+            ProjectIcon(key: key, size: 18)
         case .all:
             EmptyView()
         }

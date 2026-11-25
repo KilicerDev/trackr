@@ -73,7 +73,10 @@ struct TaskDetail: View {
                 Label { Text("Priority") } icon: { PriorityBars(priority: task.taskPriority) }
             }
             LabeledContent("Project") {
-                Text(task.project).font(.mono(.body))
+                HStack(spacing: 8) {
+                    Text(workspace.projects.project(key: task.project)?.name ?? task.project)
+                    ProjectIcon(key: task.project)
+                }
             }
             if task.due != nil {
                 LabeledContent("Due") { DueLabel(day: task.due, isClosed: task.taskStatus.isClosed) }
