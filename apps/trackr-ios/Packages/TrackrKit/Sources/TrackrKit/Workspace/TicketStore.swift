@@ -70,6 +70,8 @@ public final class TicketStore {
     /// Any field change, optimistic with rollback (see TaskStore.edit).
     public func edit(_ id: String, _ patch: TicketPatch, apply: (inout API.Ticket) -> Void) async throws {
         try await optimistically(id, apply: apply) { try await self.client.updateTicket(id: id, patch) }
+        // A newly assigned person isn't in the list's user directory yet.
+        if patch.assigneeIds != nil { await load() }
     }
 
     public func setChecklist(_ checklist: [API.ChecklistEntry], for id: String) async throws {

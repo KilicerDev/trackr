@@ -83,3 +83,18 @@ struct PatchEncodingTests {
         #expect(body.keys.sorted() == ["assigneeIds", "subject"])
     }
 }
+
+struct DisplayDirectoryTests {
+    @Test func fallsBackToAssignableUsers() throws {
+        let json = """
+        {"task":{"id":"K-1","uuid":"t1","title":"T","status":"todo","priority":"none","project":"P"},
+         "authors":{"u1":{"name":"Ann","color":"#111111"}},
+         "assignableUsers":[{"id":"u2","name":"Ben","color":"#222222"}],
+         "canEdit":true,"canComment":true}
+        """
+        let detail = try JSONDecoder().decode(API.TaskDetail.self, from: Data(json.utf8))
+        #expect(detail.displayUser("u1")?.name == "Ann")
+        #expect(detail.displayUser("u2")?.name == "Ben")
+        #expect(detail.displayUser("u3") == nil)
+    }
+}

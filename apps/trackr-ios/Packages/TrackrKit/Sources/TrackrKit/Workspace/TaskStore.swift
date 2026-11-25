@@ -73,6 +73,8 @@ public final class TaskStore {
         }
         do {
             try await client.updateTask(id: id, patch)
+            // A newly assigned person isn't in the list's user directory yet.
+            if patch.assigneeIds != nil { await load() }
         } catch {
             // The list may have reloaded meanwhile — roll back by id.
             if let index = tasks.firstIndex(where: { $0.id == id }) { tasks[index] = previous }

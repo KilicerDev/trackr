@@ -45,6 +45,11 @@ extension Color {
 }
 
 extension Color {
+    /// trackr's accent from the asset catalog. Unlike `Color.accentColor` it
+    /// doesn't follow the environment's tint (a menu or `.tint(.primary)`
+    /// nearby turned tag pills grey).
+    static let brand = Color("AccentColor")
+
     /// Detail panel (inspector / sheet): a step darker than the board's
     /// grouped grey so the two areas read apart, light enough that the white
     /// cards and fields on it keep a soft contrast.

@@ -19,9 +19,9 @@ struct TagChips: View {
                     .lineLimit(1)
                     .padding(.horizontal, size == .pill ? 12 : 7)
                     .padding(.vertical, size == .pill ? 7 : 2)
-                    .background(Color.accentColor.opacity(size == .pill ? 0.14 : 0.12), in: .capsule)
+                    .background(Color.brand.opacity(size == .pill ? 0.14 : 0.12), in: .capsule)
                     // A darker shade of the accent reads better as text on its wash.
-                    .foregroundStyle(size == .pill ? Color.accentColor.mix(with: .black, by: 0.25) : .accentColor)
+                    .foregroundStyle(size == .pill ? Color.brand.mix(with: .black, by: 0.25) : .brand)
             }
             if tags.count > shown.count {
                 Text("+\(tags.count - shown.count)")

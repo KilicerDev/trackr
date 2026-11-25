@@ -1,0 +1,17 @@
+/// Name + color for a user id from a detail response: the authors
+/// directory, else the assignable people (someone assigned on this device
+/// isn't in `authors` until the next load).
+public protocol DisplayDirectory {
+    var authors: [String: API.DisplayUser] { get }
+    var assignableUsers: [API.PickerUser] { get }
+}
+
+extension DisplayDirectory {
+    public func displayUser(_ id: String) -> API.DisplayUser? {
+        if let author = authors[id] { return author }
+        return assignableUsers.first { $0.id == id }.map { API.DisplayUser(name: $0.name, color: $0.color) }
+    }
+}
+
+extension API.TaskDetail: DisplayDirectory {}
+extension API.TicketDetail: DisplayDirectory {}

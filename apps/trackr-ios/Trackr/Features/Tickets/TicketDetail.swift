@@ -211,7 +211,7 @@ struct TicketDetail: View {
     // MARK: - Helpers
 
     private func user(_ id: String) -> API.DisplayUser? {
-        extras?.authors[id] ?? store.users[id]
+        extras?.displayUser(id) ?? store.users[id]
     }
 }
 
