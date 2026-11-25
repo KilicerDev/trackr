@@ -106,9 +106,14 @@ struct EditableDescription: View {
     }
 }
 
-/// "Assignees" row; tapping opens a native menu of the people who may be
-/// assigned. It stays open while picking (several people), each toggle
-/// saves right away.
+/// "Assignees" row. The names open a native menu of the people who may be
+/// assigned; it stays open while picking several.
+///
+/// Checkmarks change instantly (local draft), the save follows shortly
+/// after the last tap: saving per tap changed the names — the menu's
+/// source — while the menu was open, and the system rebuilt it each time
+/// (items flickered). Only the value is the menu's trigger, so the label
+/// stays put and doesn't open it.
 struct AssigneesRow: View {
     let selected: [String]
     let candidates: [API.PickerUser]
@@ -116,18 +121,21 @@ struct AssigneesRow: View {
     let isEnabled: Bool
     let save: ([String]) -> Void
 
+    @State private var draft: [String]?
+    @State private var pendingSave: Task<Void, Never>?
+
+    private static let saveDelay: Duration = .milliseconds(1200)
+
     var body: some View {
-        Menu {
-            ForEach(candidates) { candidate in
-                Toggle(candidate.name, isOn: Binding(
-                    get: { selected.contains(candidate.id) },
-                    set: { isOn in
-                        save(isOn ? selected + [candidate.id] : selected.filter { $0 != candidate.id })
-                    }
-                ))
-            }
-        } label: {
-            DetailRow(label: "Assignees") {
+        DetailRow(label: "Assignees") {
+            Menu {
+                ForEach(candidates) { candidate in
+                    Toggle(candidate.name, isOn: Binding(
+                        get: { (draft ?? selected).contains(candidate.id) },
+                        set: { toggle(candidate.id, on: $0) }
+                    ))
+                }
+            } label: {
                 if selected.isEmpty {
                     Text(isEnabled ? "Add" : "None")
                         .foregroundStyle(isEnabled ? Color.accentColor : .secondary)
@@ -136,12 +144,22 @@ struct AssigneesRow: View {
                         .foregroundStyle(.primary)
                 }
             }
-            .contentShape(.rect)
+            .menuActionDismissBehavior(.disabled)
+            .tint(.primary)
+            .disabled(!isEnabled || candidates.isEmpty)
         }
-        .menuActionDismissBehavior(.disabled)
-        // The row reads as plain content, not as an accent-tinted button.
-        .tint(.primary)
-        .disabled(!isEnabled || candidates.isEmpty)
+    }
+
+    private func toggle(_ id: String, on: Bool) {
+        let current = draft ?? selected
+        draft = on ? current + [id] : current.filter { $0 != id }
+        pendingSave?.cancel()
+        pendingSave = Task {
+            try? await Task.sleep(for: Self.saveDelay)
+            guard !Task.isCancelled, let draft else { return }
+            if draft != selected { save(draft) }
+            self.draft = nil
+        }
     }
 }
 
