@@ -7,15 +7,13 @@ enum AppSection: String, CaseIterable, Identifiable {
     // Declaration order = display order.
     case inbox, tickets, tasks, projects
     case myWeek, notes, wiki, chat
-    case settings, search
+    case settings
 
     enum Group {
         /// Top of the sidebar; the iPhone tab bar shows these directly.
         case primary
         /// Grouped under "Workspace" in the sidebar; behind "More" on iPhone.
         case workspace
-        /// Search — rendered with the system search role, not as a list entry.
-        case utility
     }
 
     var id: Self { self }
@@ -31,7 +29,6 @@ enum AppSection: String, CaseIterable, Identifiable {
         case .wiki: "Wiki"
         case .chat: "Chat"
         case .settings: "Settings"
-        case .search: "Search"
         }
     }
 
@@ -46,7 +43,6 @@ enum AppSection: String, CaseIterable, Identifiable {
         case .wiki: "book.closed"
         case .chat: "bubble.left.and.bubble.right"
         case .settings: "gearshape"
-        case .search: "magnifyingglass"
         }
     }
 
@@ -54,7 +50,6 @@ enum AppSection: String, CaseIterable, Identifiable {
         switch self {
         case .inbox, .tickets, .tasks, .projects: .primary
         case .myWeek, .notes, .wiki, .chat, .settings: .workspace
-        case .search: .utility
         }
     }
 
@@ -69,7 +64,7 @@ enum AppSection: String, CaseIterable, Identifiable {
         case .notes: surfaces.notes
         case .wiki: surfaces.wiki
         case .chat: surfaces.chat
-        case .inbox, .settings, .search: true
+        case .inbox, .settings: true
         }
     }
 }

@@ -102,53 +102,58 @@ struct LoadStateOverlay: View {
     }
 }
 
-extension View {
-    /// Detail for the selected item: a trailing inspector panel on iPad /
-    /// unfolded Duo, a sheet on iPhone, with a close button.
-    ///
-    /// On iPhone the sheet can be swiped away. On iPad the panel only closes
-    /// via ✕ (which clears `selection` itself); a `false` from the system
-    /// there comes from the shell rebuilding on rotation and must not drop
-    /// the open item. `isCompact` tells the two apart — pass it from the
-    /// screen; it's evaluated only when the system dismisses.
-    ///
-    /// The modifier must not read the size class itself: the inspector's
-    /// split view changes that trait, which re-runs the modifier, which
-    /// updates the inspector again — an endless layout loop.
-    func itemInspector<Content: View>(
-        selection: Binding<String?>,
-        isCompact: @escaping () -> Bool,
-        @ViewBuilder content: @escaping (String) -> Content
-    ) -> some View {
-        modifier(ItemInspector(selection: selection, isCompact: isCompact, detail: content))
-    }
-}
-
-private struct ItemInspector<Detail: View>: ViewModifier {
+/// A screen's NavigationStack plus the detail inspector for its selected
+/// item, placed where it works on each width:
+///
+///   • iPad / unfolded Duo: inside the stack, so the inspector shares the
+///     screen's navigation bar — the screen's toolbar stays at the trailing
+///     edge instead of shifting left when the panel opens, and ✕ joins it.
+///   • iPhone: outside the stack, as a sheet with its own bar and ✕ (inside,
+///     the sheet's stack would count as nested and lose its toolbar).
+///
+/// On iPhone the sheet can be swiped away. On iPad the panel only closes via
+/// ✕ (which clears `selection` itself); a `false` from the system there
+/// comes from the shell rebuilding on rotation and must not drop the item.
+///
+/// `isCompact` comes from the screen. Nothing here may read the size class
+/// itself: the inspector's split view changes that trait, which would re-run
+/// this view, which updates the inspector again — an endless layout loop.
+struct InspectorStack<Content: View, Detail: View>: View {
     @Binding var selection: String?
-    let isCompact: () -> Bool
-    let detail: (String) -> Detail
+    let isCompact: Bool
+    @ViewBuilder let content: () -> Content
+    @ViewBuilder let detail: (String) -> Detail
 
-    func body(content: Content) -> some View {
-        content.inspector(isPresented: isPresented) {
+    var body: some View {
+        if isCompact {
+            NavigationStack { content() }
+                .inspector(isPresented: isPresented) {
+                    if let selection { NavigationStack { panel(selection) } }
+                }
+        } else {
             NavigationStack {
-                if let selection {
-                    detail(selection)
-                        .id(selection)
-                        .toolbar {
-                            ToolbarItem(placement: .topBarTrailing) {
-                                Button("Close", systemImage: "xmark") { self.selection = nil }
-                            }
-                        }
+                content()
+                    .inspector(isPresented: isPresented) {
+                        if let selection { panel(selection) }
+                    }
+            }
+        }
+    }
+
+    private func panel(_ id: String) -> some View {
+        detail(id)
+            .id(id)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Close", systemImage: "xmark") { selection = nil }
                 }
             }
             .inspectorColumnWidth(min: 360, ideal: 420, max: 560)
-        }
     }
 
     private var isPresented: Binding<Bool> {
         Binding(get: { selection != nil }, set: { presented in
-            if !presented, isCompact() { selection = nil }
+            if !presented, isCompact { selection = nil }
         })
     }
 }

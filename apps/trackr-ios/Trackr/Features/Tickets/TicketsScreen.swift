@@ -20,7 +20,7 @@ struct TicketsScreen: View {
     private var store: TicketStore { workspace.tickets }
 
     var body: some View {
-        NavigationStack {
+        InspectorStack(selection: $selection, isCompact: sizeClass == .compact) {
             let tickets = store.tickets.filter { $0.matches(search: search) }
             let titles = GroupTitles(users: store.users, organizationNames: store.organizationNames)
             Group {
@@ -42,7 +42,14 @@ struct TicketsScreen: View {
                                  noun: "Tickets", emptyImage: "lifepreserver", retry: { await store.load() })
             }
             .navigationTitle("Tickets")
-            .navigationBarTitleDisplayMode(settings.layout == .board ? .inline : .automatic)
+            // The section is obvious from the tab/sidebar; the bar keeps only
+            // its controls, so they can share the row with the tab bar.
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar(removing: .title)
+            // Same grey as the board/list below, so the header doesn't read
+            // as a white band.
+            .toolbarBackground(Color(.systemGroupedBackground), for: .navigationBar)
+            .toolbarBackgroundVisibility(.visible, for: .navigationBar)
             .searchable(text: $search, prompt: "Search tickets")
             .searchToolbarBehavior(.minimize)
             .toolbar {
@@ -59,8 +66,7 @@ struct TicketsScreen: View {
                 }
             }
             .task { if store.state == .idle { await store.load() } }
-        }
-        .itemInspector(selection: $selection, isCompact: { sizeClass == .compact }) { id in
+        } detail: { id in
             if store.ticket(id: id) != nil { TicketDetail(ticketID: id) }
         }
         .errorAlert("Couldn't Update Ticket", message: $editError)

@@ -4,7 +4,7 @@
 //    • iPhone, folded Duo: bottom tab bar
 //    • iPad portrait / narrower windows: the same bottom tab bar — iPadOS
 //      would float it at the top, where it collides with each screen's
-//      toolbar (search, view options)
+//      toolbar (view options, search)
 //    • iPad landscape / wide windows: sidebar (its button still switches to
 //      the floating top bar, which has room there)
 //
@@ -55,9 +55,6 @@ struct AppShell: View {
                 ForEach(sections(in: .workspace)) { tab(for: $0, inset: inset) }
             }
 
-            Tab(value: AppSection.search, role: .search) {
-                screen(for: .search)
-            }
         }
         .tabViewStyle(.sidebarAdaptable)
         // Wide iPad windows open with the sidebar rather than the top bar.

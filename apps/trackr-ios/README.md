@@ -22,7 +22,7 @@ Trackr/                    the app — UI only
                            TagChips, MarkdownText, ChecklistSection, errorAlert
     Board/                 generic board + grouped list for any BoardItem,
                            bucket headers, view-options menu, load overlay,
-                           itemInspector, FoldState, ChoiceMenu
+                           InspectorStack, FoldState, ChoiceMenu
   Resources/               assets, Info.plist
 Packages/TrackrKit/        everything that isn't UI — builds/tests without a simulator
   Networking/              APIClient (bearer auth, token rotation), APIError
@@ -47,7 +47,7 @@ Rules of thumb:
   `TrackrKit`: `API/<Domain>.swift`, `Workspace/<Domain>Store.swift` (load,
   optimistic edits) and a `BoardItem` conformance (groups, search, urgency;
   tested). App: `<Name>Screen` wires `BoardView` / `GroupedList`,
-  `BoardOptionsMenu`, `LoadStateOverlay` and `.itemInspector` from
+  `BoardOptionsMenu`, `LoadStateOverlay` and `InspectorStack` from
   `Design/Board` — the domain only adds `<Name>Card`, `<Name>Row`,
   `<Name>Detail`. `ListDetailSplit` is for plain list → detail sections.
 - **Look:** native iOS controls and system colors. trackr-specific are only

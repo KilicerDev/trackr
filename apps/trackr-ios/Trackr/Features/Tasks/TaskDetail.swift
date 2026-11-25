@@ -37,8 +37,6 @@ struct TaskDetail: View {
             // washes out the section cards.
             .scrollContentBackground(.hidden)
             .background(Color(.systemGroupedBackground))
-            .navigationTitle(task.key)
-            .navigationBarTitleDisplayMode(.inline)
             .task { extras = try? await store.detail(id: taskID) }
             .errorAlert("Couldn't Update Task", message: $editError)
         }
@@ -49,9 +47,13 @@ struct TaskDetail: View {
     private func header(_ task: API.Task) -> some View {
         Section {
             VStack(alignment: .leading, spacing: 8) {
-                Label(task.taskType.label, systemImage: task.taskType.systemImage)
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(task.taskType.color)
+                HStack(spacing: 8) {
+                    Label(task.taskType.label, systemImage: task.taskType.systemImage)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(task.taskType.color)
+                    Spacer()
+                    Text(task.key).font(.mono(.subheadline)).foregroundStyle(.secondary)
+                }
                 Text(task.title)
                     .font(.title2.weight(.semibold))
                     .textSelection(.enabled)

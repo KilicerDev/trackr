@@ -26,7 +26,7 @@ struct TasksScreen: View {
     private var store: TaskStore { workspace.tasks }
 
     var body: some View {
-        NavigationStack {
+        InspectorStack(selection: $selection, isCompact: sizeClass == .compact) {
             let tasks = store.tasks.filter { $0.matches(search: search) }
             let titles = GroupTitles(users: store.users, projectNames: workspace.projects.names)
             Group {
@@ -48,8 +48,14 @@ struct TasksScreen: View {
                                  noun: "Tasks", emptyImage: "checkmark.circle", retry: { await store.load() })
             }
             .navigationTitle("Tasks")
-            // The board needs every point of height; the list keeps the large title.
-            .navigationBarTitleDisplayMode(settings.layout == .board ? .inline : .automatic)
+            // The section is obvious from the tab/sidebar; the bar keeps only
+            // its controls, so they can share the row with the tab bar.
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar(removing: .title)
+            // Same grey as the board/list below, so the header doesn't read
+            // as a white band.
+            .toolbarBackground(Color(.systemGroupedBackground), for: .navigationBar)
+            .toolbarBackgroundVisibility(.visible, for: .navigationBar)
             .searchable(text: $search, prompt: "Search tasks")
             // A search button that expands on tap: a full-width field next to
             // the iPad's floating tab bar collides with it.
@@ -67,8 +73,7 @@ struct TasksScreen: View {
                 }
             }
             .task { if store.state == .idle { await store.load() } }
-        }
-        .itemInspector(selection: $selection, isCompact: { sizeClass == .compact }) { id in
+        } detail: { id in
             if store.task(id: id) != nil { TaskDetail(taskID: id) }
         }
         .errorAlert("Couldn't Update Task", message: $editError)

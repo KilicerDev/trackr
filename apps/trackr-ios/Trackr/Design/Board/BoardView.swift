@@ -36,7 +36,9 @@ struct BoardView<Item: BoardItem, Card: View, Menu: View>: View {
         }
         .scrollTargetBehavior(.viewAligned)
         .scrollIndicators(.hidden)
-        .background(Color(.systemGroupedBackground))
+        // Under the transparent navigation/tab bars too, so the header area
+        // matches the board instead of showing white.
+        .background(Color(.systemGroupedBackground).ignoresSafeArea())
     }
 
     private func columnView(_ column: Bucket<Item>, rows: Grouping) -> some View {

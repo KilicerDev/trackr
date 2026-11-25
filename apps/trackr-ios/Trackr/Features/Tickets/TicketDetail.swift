@@ -40,8 +40,6 @@ struct TicketDetail: View {
                 }
                 .task { await loadExtras() }
             }
-            .navigationTitle(ticket.key)
-            .navigationBarTitleDisplayMode(.inline)
             .errorAlert("Couldn't Update Ticket", message: $editError)
         }
     }
@@ -51,9 +49,13 @@ struct TicketDetail: View {
     private func header(_ ticket: API.Ticket) -> some View {
         Section {
             VStack(alignment: .leading, spacing: 8) {
-                Label(ticket.ticketCategory.label, systemImage: "tag")
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(ticket.ticketCategory.color)
+                HStack(spacing: 8) {
+                    Label(ticket.ticketCategory.label, systemImage: "tag")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(ticket.ticketCategory.color)
+                    Spacer()
+                    Text(ticket.key).font(.mono(.subheadline)).foregroundStyle(.secondary)
+                }
                 Text(ticket.subject)
                     .font(.title2.weight(.semibold))
                     .textSelection(.enabled)
