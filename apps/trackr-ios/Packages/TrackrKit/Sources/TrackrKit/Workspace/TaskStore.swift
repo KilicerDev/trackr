@@ -82,6 +82,17 @@ public final class TaskStore {
         }
     }
 
+    /// Creates a task (plus its checklist, which the create endpoint doesn't
+    /// take) and reloads so it's on the board.
+    public func create(_ task: NewTask, checklist: [API.ChecklistEntry] = []) async throws -> API.CreatedTask {
+        let created = try await client.createTask(task)
+        if !checklist.isEmpty {
+            try await client.updateTask(id: created.id, TaskPatch(checklist: checklist))
+        }
+        await load()
+        return created
+    }
+
     /// Posts a comment, then reloads so the task's thread includes it.
     public func comment(on id: String, body: String) async throws {
         try await client.commentOnTask(id: id, body: body)

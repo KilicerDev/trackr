@@ -18,6 +18,12 @@ extension API {
         public let id: String
         public let name: String
         public let color: String
+
+        public init(id: String, name: String, color: String) {
+            self.id = id
+            self.name = name
+            self.color = color
+        }
     }
 
     public struct ChecklistEntry: Codable, Sendable, Hashable {
@@ -167,7 +173,48 @@ public struct TaskPatch: Encodable, Sendable {
     }
 }
 
+/// POST body for a new task. (No checklist on create: TaskStore.create
+/// sends it as a PATCH right after.)
+public struct NewTask: Encodable, Sendable {
+    public var title: String
+    public var projectKey: String
+    public var description: String?
+    public var status: TaskStatus.RawValue?
+    public var priority: TaskPriority.RawValue?
+    public var type: TaskType.RawValue?
+    /// Days, "yyyy-MM-dd".
+    public var due: String?
+    public var plannedFor: String?
+    /// Minutes.
+    public var estimate: Int?
+    public var tags: [String]?
+    public var assigneeIds: [String]?
+
+    public init(
+        title: String, projectKey: String, description: String? = nil,
+        status: TaskStatus? = nil, priority: TaskPriority? = nil, type: TaskType? = nil,
+        due: String? = nil, plannedFor: String? = nil, estimate: Int? = nil,
+        tags: [String]? = nil, assigneeIds: [String]? = nil
+    ) {
+        self.title = title
+        self.projectKey = projectKey
+        self.description = description
+        self.status = status?.rawValue
+        self.priority = priority?.rawValue
+        self.type = type?.rawValue
+        self.due = due
+        self.plannedFor = plannedFor
+        self.estimate = estimate
+        self.tags = tags
+        self.assigneeIds = assigneeIds
+    }
+}
+
 extension APIClient {
+    public func createTask(_ task: NewTask) async throws -> API.CreatedTask {
+        try await post("/api/v1/tasks", body: task)
+    }
+
     public func tasks(scope: TaskScope) async throws -> API.TaskList {
         try await get("/api/v1/tasks", query: [URLQueryItem(name: "scope", value: scope.rawValue)])
     }

@@ -22,6 +22,7 @@ struct TasksScreen: View {
     /// keep the open task.
     @SceneStorage("tasks.selection") private var selection: API.Task.ID?
     @State private var editError: String?
+    @State private var isCreating = false
 
     private var store: TaskStore { workspace.tasks }
 
@@ -63,6 +64,9 @@ struct TasksScreen: View {
             .searchToolbarBehavior(.minimize)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
+                    Button("New Task", systemImage: "plus") { isCreating = true }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
                     BoardOptionsMenu(settings: settings, columnOptions: API.Task.columnGroupings,
                                      rowOptions: API.Task.rowGroupings) {
                         Picker("Show", selection: scopeBinding) {
@@ -74,6 +78,10 @@ struct TasksScreen: View {
                 }
             }
             .task { if store.state == .idle { await store.load() } }
+            .sheet(isPresented: $isCreating) {
+                // Open the new task right away.
+                NewTaskSheet { selection = $0 }
+            }
         } detail: { id in
             if store.task(id: id) != nil { TaskDetail(taskID: id) }
         }
