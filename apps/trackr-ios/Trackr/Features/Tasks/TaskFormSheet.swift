@@ -38,7 +38,9 @@ struct TaskFormSheet: View {
     @State private var contentHeight: CGFloat = 480
     @State private var isCreating = false
     @State private var error: String?
-    @FocusState private var isTitleFocused: Bool
+    @FocusState private var focus: Field?
+
+    private enum Field { case title, description }
 
     private var projects: [API.Project] {
         workspace.projects.projects
@@ -49,7 +51,7 @@ struct TaskFormSheet: View {
     private var people: [API.PickerUser] { candidates(draft.projectKey) }
 
     private var canCreate: Bool {
-        !isCreating && draft.projectKey != nil && !draft.title.trimmingCharacters(in: .whitespaces).isEmpty
+        !isCreating && draft.projectKey != nil && !draft.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     var body: some View {
@@ -70,8 +72,17 @@ struct TaskFormSheet: View {
                 VStack(alignment: .leading, spacing: 8) {
                     TextField("Task title", text: $draft.title, axis: .vertical)
                         .font(.subheadline.weight(.semibold))
-                        .focused($isTitleFocused)
+                        .focused($focus, equals: .title)
+                        // Titles are one paragraph: Return moves on to the
+                        // description instead of adding a line break.
+                        .onChange(of: draft.title) {
+                            if draft.title.contains("\n") {
+                                draft.title = draft.title.replacingOccurrences(of: "\n", with: "")
+                                focus = .description
+                            }
+                        }
                     TextField("Add a description…", text: $draft.description, axis: .vertical)
+                        .focused($focus, equals: .description)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .lineLimit(1 ... 4)
@@ -89,7 +100,7 @@ struct TaskFormSheet: View {
             }
 
             DetailCard {
-                MenuRow(label: "Project") {
+                MenuRow(label: "Project", isEnabled: !projects.isEmpty) {
                     ForEach(projects) { project in
                         Button(project.name) { pick(project) }
                     }
@@ -99,6 +110,8 @@ struct TaskFormSheet: View {
                             ProjectIcon(key: key, size: 16)
                             Text(workspace.projects.project(key: key)?.name ?? key)
                         }
+                    } else if projects.isEmpty {
+                        ProgressView().controlSize(.small)
                     } else {
                         Text("Choose").foregroundStyle(Color.brand).fontWeight(.medium)
                     }
@@ -171,13 +184,18 @@ struct TaskFormSheet: View {
         // The grabber belongs to the iPhone bottom sheet, not the iPad card.
         .presentationDragIndicator(isWideWindow ? .hidden : .visible)
         .errorAlert("Couldn't Create Task", message: $error)
+        // The project list may have failed at launch (server unreachable).
+        .task {
+            await workspace.loadDirectoriesIfNeeded()
+            if draft.projectKey == nil, projects.count == 1 { draft.projectKey = projects.first?.key }
+        }
         .onAppear {
             draft = initial
             if draft.projectKey == nil {
                 draft.projectKey = projects.first { $0.key == lastProject }?.key
                     ?? (projects.count == 1 ? projects.first?.key : nil)
             }
-            if draft.title.isEmpty { isTitleFocused = true }
+            if draft.title.isEmpty { focus = .title }
         }
     }
 

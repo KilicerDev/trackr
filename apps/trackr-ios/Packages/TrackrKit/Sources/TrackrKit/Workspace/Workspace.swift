@@ -27,6 +27,12 @@ public final class Workspace: Identifiable {
         projects = ProjectStore(client: client)
     }
 
+    /// Loads the shared directories (projects) if they're missing — e.g. the
+    /// server was unreachable at launch. Screens call this when they reload.
+    public func loadDirectoriesIfNeeded() async {
+        if projects.state != .loaded { await projects.load() }
+    }
+
     /// Refreshes `me` and the shared directories (projects). Failures keep
     /// the last known values.
     public func refresh() async {

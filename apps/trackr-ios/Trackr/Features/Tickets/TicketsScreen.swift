@@ -27,19 +27,19 @@ struct TicketsScreen: View {
                 switch settings.layout {
                 case .board:
                     BoardView(items: tickets, columns: settings.columns, rows: settings.rows, titles: titles,
-                              folds: $folds, selection: $selection, reload: { await store.load() }) { ticket, showStatus, isSelected in
+                              folds: $folds, selection: $selection, reload: { await reload() }) { ticket, showStatus, isSelected in
                         TicketCard(ticket: ticket, users: store.users, showStatus: showStatus, isSelected: isSelected)
                     } menu: { statusMenu(for: $0) }
                 case .list:
                     GroupedList(items: tickets, grouping: settings.listGroup, titles: titles,
-                                folds: $folds, selection: $selection, reload: { await store.load() }) { ticket in
+                                folds: $folds, selection: $selection, reload: { await reload() }) { ticket in
                         TicketRow(ticket: ticket, users: store.users)
                     } swipe: { resolveAction(for: $0) } menu: { statusMenu(for: $0) }
                 }
             }
             .overlay {
                 LoadStateOverlay(state: store.state, isEmpty: tickets.isEmpty, search: search,
-                                 noun: "Tickets", emptyImage: "lifepreserver", retry: { await store.load() })
+                                 noun: "Tickets", emptyImage: "lifepreserver", retry: { await reload() })
             }
             .navigationTitle("Tickets")
             // The section is obvious from the tab/sidebar; the bar keeps only
@@ -74,6 +74,14 @@ struct TicketsScreen: View {
     }
 
     // MARK: - Actions
+
+    /// Pull to refresh / "Try Again": the list plus any directory that
+    /// failed earlier (project names, assignable people).
+    private func reload() async {
+        async let directories: Void = workspace.loadDirectoriesIfNeeded()
+        await store.load()
+        await directories
+    }
 
     private func statusMenu(for ticket: API.Ticket) -> some View {
         ChoiceMenu(title: "Status", options: TicketStatus.allCases, current: ticket.ticketStatus, label: \.label) {

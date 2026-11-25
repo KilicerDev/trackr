@@ -34,19 +34,19 @@ struct TasksScreen: View {
                 switch settings.layout {
                 case .board:
                     BoardView(items: tasks, columns: settings.columns, rows: settings.rows, titles: titles,
-                              folds: $folds, selection: $selection, reload: { await store.load() }) { task, showStatus, isSelected in
+                              folds: $folds, selection: $selection, reload: { await reload() }) { task, showStatus, isSelected in
                         TaskCard(task: task, users: store.users, showStatus: showStatus, isSelected: isSelected)
                     } menu: { statusMenu(for: $0) }
                 case .list:
                     GroupedList(items: tasks, grouping: settings.listGroup, titles: titles,
-                                folds: $folds, selection: $selection, reload: { await store.load() }) { task in
+                                folds: $folds, selection: $selection, reload: { await reload() }) { task in
                         TaskRow(task: task, users: store.users)
                     } swipe: { doneAction(for: $0) } menu: { statusMenu(for: $0) }
                 }
             }
             .overlay {
                 LoadStateOverlay(state: store.state, isEmpty: tasks.isEmpty, search: search,
-                                 noun: "Tasks", emptyImage: "checkmark.circle", retry: { await store.load() })
+                                 noun: "Tasks", emptyImage: "checkmark.circle", retry: { await reload() })
             }
             .navigationTitle("Tasks")
             // The section is obvious from the tab/sidebar; the bar keeps only
@@ -97,6 +97,14 @@ struct TasksScreen: View {
     }
 
     // MARK: - Actions
+
+    /// Pull to refresh / "Try Again": the list plus any directory that
+    /// failed earlier (project names, assignable people).
+    private func reload() async {
+        async let directories: Void = workspace.loadDirectoriesIfNeeded()
+        await store.load()
+        await directories
+    }
 
     private func statusMenu(for task: API.Task) -> some View {
         ChoiceMenu(title: "Status", options: TaskStatus.allCases, current: task.taskStatus, label: \.label) {
