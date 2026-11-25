@@ -2,9 +2,9 @@
 //   GET   — ticket + full message timeline (internal notes only for staff),
 //           with ticket-level `attachments` and per-message `attachments`;
 //           agents also get the assignable-users picker directory.
-//   PATCH { status?, priority?, category?, assigneeIds?, tags? } — the
-//   property-pill and tag edits the app offers. Checklist/subject stay a
-//   desktop concern.
+//   PATCH { subject?, description?, status?, priority?, category?,
+//   assigneeIds?, tags? } — the edits the app offers (checklist has its own
+//   PUT ./checklist).
 import { listAttachments, listAttachmentsForMany } from '$lib/server/attachments';
 import { canViewTicket, can, isTrackrTeam } from '$lib/server/permissions';
 import {
@@ -91,6 +91,8 @@ export const PATCH: RequestHandler = async ({ locals, params, request, url }) =>
 	}
 
 	const body = await readJson<{
+		subject?: string;
+		description?: string;
 		status?: string;
 		priority?: string;
 		category?: string;
@@ -103,6 +105,8 @@ export const PATCH: RequestHandler = async ({ locals, params, request, url }) =>
 		locals,
 		ticket.id,
 		{
+			subject: body.subject,
+			description: body.description,
 			status: body.status,
 			priority: body.priority,
 			category: body.category,
