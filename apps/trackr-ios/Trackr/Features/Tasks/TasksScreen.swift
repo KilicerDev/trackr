@@ -51,6 +51,9 @@ struct TasksScreen: View {
             // The board needs every point of height; the list keeps the large title.
             .navigationBarTitleDisplayMode(layout == .board ? .inline : .automatic)
             .searchable(text: $query.search, prompt: "Search tasks")
+            // A search button that expands on tap: a full-width field next to
+            // the iPad's floating tab bar collides with it.
+            .searchToolbarBehavior(.minimize)
             .toolbar { viewMenu }
             .task { if store.state == .idle { await store.load() } }
         }

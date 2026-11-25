@@ -33,6 +33,10 @@ struct TaskDetail: View {
                     commentsSection(comments)
                 }
             }
+            // Solid grouped background: in the inspector the default glass
+            // washes out the section cards.
+            .scrollContentBackground(.hidden)
+            .background(Color(.systemGroupedBackground))
             .navigationTitle(task.key)
             .navigationBarTitleDisplayMode(.inline)
             .task { extras = try? await store.detail(id: taskID) }

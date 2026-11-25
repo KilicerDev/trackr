@@ -33,6 +33,12 @@ struct AppShell: View {
             }
         }
         .tabViewStyle(.sidebarAdaptable)
+        // iPad starts with the sidebar: the top stays a single toolbar row
+        // instead of tab bar + toolbar stacked. The sidebar button still
+        // switches to the floating tab bar.
+        .defaultAdaptableTabBarPlacement(.sidebar)
+        // iPhone: the bottom tab bar shrinks while scrolling the board/list.
+        .tabBarMinimizeBehavior(.onScrollDown)
         .task { await workspace.refresh() }
         .onChange(of: visibleSections) {
             if !visibleSections.contains(selection) { selection = .inbox }
