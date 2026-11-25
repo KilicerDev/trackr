@@ -115,17 +115,12 @@ extension View {
     /// The modifier must not read the size class itself: the inspector's
     /// split view changes that trait, which re-runs the modifier, which
     /// updates the inspector again — an endless layout loop.
-    ///
-    /// While an item is open on iPad the tab bar is hidden: in portrait it
-    /// floats at the bottom across the inspector and would cover its
-    /// composer. ✕ brings it back.
     func itemInspector<Content: View>(
         selection: Binding<String?>,
         isCompact: @escaping () -> Bool,
         @ViewBuilder content: @escaping (String) -> Content
     ) -> some View {
         modifier(ItemInspector(selection: selection, isCompact: isCompact, detail: content))
-            .toolbarVisibility(selection.wrappedValue != nil && !isCompact() ? .hidden : .automatic, for: .tabBar)
     }
 }
 
@@ -135,20 +130,21 @@ private struct ItemInspector<Detail: View>: ViewModifier {
     let detail: (String) -> Detail
 
     func body(content: Content) -> some View {
-        content.inspector(isPresented: isPresented) {
-            NavigationStack {
-                if let selection {
-                    detail(selection)
-                        .id(selection)
-                        .toolbar {
-                            ToolbarItem(placement: .topBarTrailing) {
-                                Button("Close", systemImage: "xmark") { self.selection = nil }
+        content
+            .inspector(isPresented: isPresented) {
+                NavigationStack {
+                    if let selection {
+                        detail(selection)
+                            .id(selection)
+                            .toolbar {
+                                ToolbarItem(placement: .topBarTrailing) {
+                                    Button("Close", systemImage: "xmark") { self.selection = nil }
+                                }
                             }
-                        }
+                    }
                 }
+                .inspectorColumnWidth(min: 360, ideal: 420, max: 560)
             }
-            .inspectorColumnWidth(min: 360, ideal: 420, max: 560)
-        }
     }
 
     private var isPresented: Binding<Bool> {

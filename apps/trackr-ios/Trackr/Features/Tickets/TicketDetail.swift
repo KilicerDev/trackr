@@ -7,6 +7,7 @@ struct TicketDetail: View {
     let ticketID: API.Ticket.ID
 
     @Environment(Workspace.self) private var workspace
+    @Environment(\.floatingTabBarInset) private var tabBarInset
     /// Messages, permissions, authors. The ticket itself comes from the
     /// store so list and detail never disagree.
     @State private var extras: API.TicketDetail?
@@ -168,7 +169,8 @@ struct TicketDetail: View {
             }
         }
         .padding(.horizontal)
-        .padding(.vertical, 10)
+        .padding(.top, 10)
+        .padding(.bottom, 10 + tabBarInset) // stays above the iPad's floating tab bar
         .background(.bar)
     }
 

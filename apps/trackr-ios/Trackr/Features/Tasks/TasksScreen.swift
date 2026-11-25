@@ -67,6 +67,7 @@ struct TasksScreen: View {
                 }
             }
             .task { if store.state == .idle { await store.load() } }
+            .shellToolbar()
         }
         .itemInspector(selection: $selection, isCompact: { sizeClass == .compact }) { id in
             if store.task(id: id) != nil { TaskDetail(taskID: id) }
