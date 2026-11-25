@@ -56,3 +56,30 @@ struct TaskDecodingTests {
         #expect(String(decoding: data, as: UTF8.self) == #"{"status":"done"}"#)
     }
 }
+
+struct PatchEncodingTests {
+    private func json(_ value: some Encodable) throws -> [String: Any] {
+        let data = try JSONEncoder().encode(value)
+        return try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+    }
+
+    @Test func clearingADueDateSendsNull() throws {
+        let body = try json(TaskPatch(due: .clear))
+        #expect(body.keys.sorted() == ["due"])
+        #expect(body["due"] is NSNull)
+    }
+
+    @Test func settingFieldsSendsOnlyThose() throws {
+        let body = try json(TaskPatch(title: "New", due: .set("2026-12-01"),
+                                      checklist: [API.ChecklistEntry(text: "Step")]))
+        #expect(body.keys.sorted() == ["checklist", "due", "title"])
+        #expect(body["due"] as? String == "2026-12-01")
+        let item = try #require((body["checklist"] as? [[String: Any]])?.first)
+        #expect(item.keys.sorted() == ["done", "text"]) // no id for new items
+    }
+
+    @Test func ticketPatchCarriesSubjectAndAssignees() throws {
+        let body = try json(TicketPatch(subject: "Fixed", assigneeIds: ["u1"]))
+        #expect(body.keys.sorted() == ["assigneeIds", "subject"])
+    }
+}

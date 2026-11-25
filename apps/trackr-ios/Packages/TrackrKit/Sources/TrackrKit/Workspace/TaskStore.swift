@@ -54,23 +54,23 @@ public final class TaskStore {
     // MARK: - Edits
 
     public func setStatus(_ status: TaskStatus, for id: String) async throws {
-        try await update(id, TaskPatch(status: status)) { $0.status = status.rawValue }
+        try await edit(id, TaskPatch(status: status)) { $0.status = status.rawValue }
     }
 
     public func setPriority(_ priority: TaskPriority, for id: String) async throws {
-        try await update(id, TaskPatch(priority: priority)) { $0.priority = priority.rawValue }
+        try await edit(id, TaskPatch(priority: priority)) { $0.priority = priority.rawValue }
     }
 
-    /// Posts a comment, then reloads so the task's thread includes it.
-    public func comment(on id: String, body: String) async throws {
-        try await client.commentOnTask(id: id, body: body)
-        await load()
-    }
-
-    private func update(_ id: String, _ patch: TaskPatch, apply: (inout API.Task) -> Void) async throws {
+    /// Any change: `apply` updates the local copy right away (optimistic),
+    /// the patch goes to the server, a refusal rolls the copy back.
+    public func edit(_ id: String, _ patch: TaskPatch, apply: (inout API.Task) -> Void) async throws {
         guard let index = tasks.firstIndex(where: { $0.id == id }) else { return }
         let previous = tasks[index]
         apply(&tasks[index])
+        if let checklist = tasks[index].checklist, patch.checklist != nil {
+            tasks[index].checklistTotal = checklist.count
+            tasks[index].checklistDone = checklist.count { $0.done }
+        }
         do {
             try await client.updateTask(id: id, patch)
         } catch {
@@ -78,5 +78,11 @@ public final class TaskStore {
             if let index = tasks.firstIndex(where: { $0.id == id }) { tasks[index] = previous }
             throw error
         }
+    }
+
+    /// Posts a comment, then reloads so the task's thread includes it.
+    public func comment(on id: String, body: String) async throws {
+        try await client.commentOnTask(id: id, body: body)
+        await load()
     }
 }

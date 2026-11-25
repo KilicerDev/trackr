@@ -56,15 +56,26 @@ public final class TicketStore {
     // MARK: - Edits
 
     public func setStatus(_ status: TicketStatus, for id: String) async throws {
-        try await update(id, TicketPatch(status: status)) { $0.status = status.rawValue }
+        try await edit(id, TicketPatch(status: status)) { $0.status = status.rawValue }
     }
 
     public func setPriority(_ priority: TaskPriority, for id: String) async throws {
-        try await update(id, TicketPatch(priority: priority)) { $0.priority = priority.rawValue }
+        try await edit(id, TicketPatch(priority: priority)) { $0.priority = priority.rawValue }
     }
 
     public func setCategory(_ category: TicketCategory, for id: String) async throws {
-        try await update(id, TicketPatch(category: category)) { $0.category = category.rawValue }
+        try await edit(id, TicketPatch(category: category)) { $0.category = category.rawValue }
+    }
+
+    /// Any field change, optimistic with rollback (see TaskStore.edit).
+    public func edit(_ id: String, _ patch: TicketPatch, apply: (inout API.Ticket) -> Void) async throws {
+        try await optimistically(id, apply: apply) { try await self.client.updateTicket(id: id, patch) }
+    }
+
+    public func setChecklist(_ checklist: [API.ChecklistEntry], for id: String) async throws {
+        try await optimistically(id, apply: { $0.checklist = checklist }) {
+            try await self.client.setTicketChecklist(id: id, checklist)
+        }
     }
 
     /// Posts a reply or internal note, then refreshes the list so counts and
@@ -74,12 +85,16 @@ public final class TicketStore {
         await load()
     }
 
-    private func update(_ id: String, _ patch: TicketPatch, apply: (inout API.Ticket) -> Void) async throws {
+    private func optimistically(
+        _ id: String,
+        apply: (inout API.Ticket) -> Void,
+        send: () async throws -> Void
+    ) async throws {
         guard let index = tickets.firstIndex(where: { $0.id == id }) else { return }
         let previous = tickets[index]
         apply(&tickets[index])
         do {
-            try await client.updateTicket(id: id, patch)
+            try await send()
         } catch {
             if let index = tickets.firstIndex(where: { $0.id == id }) { tickets[index] = previous }
             throw error

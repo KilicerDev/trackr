@@ -25,16 +25,14 @@ struct DetailScroll<Content: View>: View {
 }
 
 /// Kind line (e.g. "Bug", "Technical Issue") over the large title.
-struct DetailHeader<Kind: View>: View {
-    let title: String
+struct DetailHeader<Kind: View, Title: View>: View {
     @ViewBuilder let kind: () -> Kind
+    @ViewBuilder let title: () -> Title
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             kind()
-            Text(title)
-                .font(.title2.weight(.bold))
-                .textSelection(.enabled)
+            title()
         }
     }
 }

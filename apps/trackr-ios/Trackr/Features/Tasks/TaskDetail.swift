@@ -23,18 +23,15 @@ struct TaskDetail: View {
                 DetailScroll {
                     header(task)
                     properties(task)
-                    if let description = task.description, !description.isEmpty {
-                        DetailSection(title: "Description") {
-                            DetailCard {
-                                MarkdownText(description)
-                                    .font(.callout)
-                                    .textSelection(.enabled)
-                                    .padding(.vertical, 14)
-                            }
+                    if canEdit || !(task.description ?? "").isEmpty {
+                        EditableDescription(text: task.description ?? "", isEnabled: canEdit) { text in
+                            edit(TaskPatch(description: text)) { $0.description = text }
                         }
                     }
-                    if let checklist = task.checklist, !checklist.isEmpty {
-                        ChecklistCard(items: checklist)
+                    if canEdit || !(task.checklist ?? []).isEmpty {
+                        EditableChecklistCard(items: task.checklist ?? [], isEnabled: canEdit) { items in
+                            edit(TaskPatch(checklist: items)) { $0.checklist = items }
+                        }
                     }
                     if let ticket = task.sourceTicket {
                         DetailSection(title: "Linked ticket") {
@@ -79,21 +76,36 @@ struct TaskDetail: View {
 
     private func header(_ task: API.Task) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            DetailHeader(title: task.title) {
-                KindLabel(text: task.taskType.label, systemImage: task.taskType.systemImage,
-                          color: task.taskType.color)
+            DetailHeader {
+                Menu {
+                    ForEach(TaskType.allCases) { type in
+                        Button(type.label, systemImage: type.systemImage) {
+                            edit(TaskPatch(type: type)) { $0.type = type.rawValue }
+                        }
+                    }
+                } label: {
+                    KindLabel(text: task.taskType.label, systemImage: task.taskType.systemImage,
+                              color: task.taskType.color, showsChevron: canEdit)
+                }
+                .disabled(!canEdit)
+            } title: {
+                EditableTitle(text: task.title, isEnabled: canEdit) { title in
+                    edit(TaskPatch(title: title)) { $0.title = title }
+                }
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     MenuPill(options: TaskStatus.allCases, current: task.taskStatus, label: \.label,
                              isEnabled: canEdit) { StatusDot(color: $0.color) } select: { status in
-                        edit { try await store.setStatus(status, for: taskID) }
+                        edit(TaskPatch(status: status)) { $0.status = status.rawValue }
                     }
                     MenuPill(options: TaskPriority.allCases, current: task.taskPriority, label: \.label,
                              isEnabled: canEdit) { PriorityBars(priority: $0) } select: { priority in
-                        edit { try await store.setPriority(priority, for: taskID) }
+                        edit(TaskPatch(priority: priority)) { $0.priority = priority.rawValue }
                     }
-                    if let tags = task.tags { TagChips(tags: tags, size: .pill) }
+                    EditableTags(tags: task.tags ?? [], isEnabled: canEdit) { tags in
+                        edit(TaskPatch(tags: tags)) { $0.tags = tags }
+                    }
                 }
             }
             .scrollClipDisabled()
@@ -108,20 +120,22 @@ struct TaskDetail: View {
                     Text(workspace.projects.project(key: task.project)?.name ?? task.project)
                 }
             }
-            if task.due != nil {
-                DetailDivider()
-                DetailRow(label: "Due") { DueLabel(day: task.due, isClosed: task.taskStatus.isClosed) }
-            }
-            if let estimate = task.estimate {
-                DetailDivider()
-                DetailRow(label: "Estimate") {
-                    Text(Duration.seconds(estimate * 60), format: .units(allowed: [.hours, .minutes], width: .narrow))
-                        .font(.mono(.body))
+            DetailDivider()
+            DueRow(day: task.due, isClosed: task.taskStatus.isClosed, isEnabled: canEdit) { change in
+                edit(TaskPatch(due: change)) {
+                    if case .set(let day) = change { $0.due = day } else { $0.due = nil }
                 }
             }
-            if let assignees = task.assignees, !assignees.isEmpty {
-                DetailDivider()
-                DetailRow(label: "Assignees") { PeopleLine(users: assignees.map(user)) }
+            DetailDivider()
+            EstimateRow(minutes: task.estimate, isEnabled: canEdit) { change in
+                edit(TaskPatch(estimate: change)) {
+                    if case .set(let minutes) = change { $0.estimate = minutes } else { $0.estimate = nil }
+                }
+            }
+            DetailDivider()
+            AssigneesRow(selected: task.assignees ?? [], candidates: extras?.assignableUsers ?? [],
+                         user: user, isEnabled: canEdit) { ids in
+                edit(TaskPatch(assigneeIds: ids)) { $0.assignees = ids }
             }
         }
     }
@@ -144,10 +158,10 @@ struct TaskDetail: View {
         }
     }
 
-    /// Runs a store edit; failures show the alert.
-    private func edit(_ change: @escaping () async throws -> Void) {
+    /// Optimistic store edit; a refusal rolls back and shows the alert.
+    private func edit(_ patch: TaskPatch, apply: @escaping (inout API.Task) -> Void) {
         Task {
-            do { try await change() }
+            do { try await store.edit(taskID, patch, apply: apply) }
             catch { editError = error.localizedDescription }
         }
     }

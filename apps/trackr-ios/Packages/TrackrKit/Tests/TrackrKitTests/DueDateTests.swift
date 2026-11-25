@@ -6,6 +6,11 @@ struct DueDateTests {
     private let calendar = Calendar(identifier: .gregorian)
     private var now: Date { Day.date(from: "2026-11-25", calendar: calendar)!.addingTimeInterval(15 * 3600) }
 
+    @Test func dayStringRoundTrips() throws {
+        let date = try #require(Day.date(from: "2026-03-07", calendar: calendar))
+        #expect(Day.string(from: date, calendar: calendar) == "2026-03-07")
+    }
+
     @Test func parsesDays() {
         let date = Day.date(from: "2026-11-27", calendar: calendar)
         #expect(date.map { calendar.component(.day, from: $0) } == 27)

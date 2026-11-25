@@ -12,17 +12,17 @@ extension API {
         public let orgName: String?
         /// `#rrggbb`.
         public let orgColor: String?
-        public let subject: String
-        public let description: String?
+        public var subject: String
+        public var description: String?
         // var: stores apply optimistic edits to their copy.
         public var status: String
         public var priority: String
         public var category: String?
         public let channel: String?
         public let customerId: String?
-        public let assignees: [String]?
-        public let tags: [String]?
-        public let checklist: [ChecklistEntry]?
+        public var assignees: [String]?
+        public var tags: [String]?
+        public var checklist: [ChecklistEntry]?
         public let messageCount: Int?
         /// ISO 8601 instant.
         public let lastMessageAt: String?
@@ -101,16 +101,28 @@ public enum TicketSegment: String, CaseIterable, Sendable {
     case all
 }
 
-/// PATCH body — only non-nil fields are sent.
+/// PATCH body — only set fields are sent. (Checklist: `setTicketChecklist`.)
 public struct TicketPatch: Encodable, Sendable {
-    public var status: String?
-    public var priority: String?
-    public var category: String?
+    public var subject: String?
+    public var description: String?
+    public var status: TicketStatus.RawValue?
+    public var priority: TaskPriority.RawValue?
+    public var category: TicketCategory.RawValue?
+    public var assigneeIds: [String]?
+    public var tags: [String]?
 
-    public init(status: TicketStatus? = nil, priority: TaskPriority? = nil, category: TicketCategory? = nil) {
+    public init(
+        subject: String? = nil, description: String? = nil,
+        status: TicketStatus? = nil, priority: TaskPriority? = nil, category: TicketCategory? = nil,
+        assigneeIds: [String]? = nil, tags: [String]? = nil
+    ) {
+        self.subject = subject
+        self.description = description
         self.status = status?.rawValue
         self.priority = priority?.rawValue
         self.category = category?.rawValue
+        self.assigneeIds = assigneeIds
+        self.tags = tags
     }
 }
 
@@ -125,6 +137,12 @@ extension APIClient {
 
     public func updateTicket(id: String, _ change: TicketPatch) async throws {
         let _: API.OK = try await patch("/api/v1/tickets/\(id)", body: change)
+    }
+
+    /// Whole-array replace; open to every ticket participant.
+    public func setTicketChecklist(id: String, _ checklist: [API.ChecklistEntry]) async throws {
+        struct Body: Encodable { let checklist: [API.ChecklistEntry] }
+        let _: API.OK = try await put("/api/v1/tickets/\(id)/checklist", body: Body(checklist: checklist))
     }
 
     /// A public reply, or a staff-only internal note.

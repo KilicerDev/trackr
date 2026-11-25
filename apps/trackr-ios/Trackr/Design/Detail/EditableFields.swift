@@ -1,0 +1,387 @@
+//
+//  In-place editing for detail panels (task, ticket): tap and type, like
+//  Reminders. Each field shows its value as plain text when the user may
+//  not edit, and calls `save` once with the final value — on Return or when
+//  focus leaves — never per keystroke.
+//
+
+import SwiftUI
+import TrackrKit
+
+/// The large title, editable in place. Return (or leaving the field) saves;
+/// an empty title is refused and the old one comes back.
+struct EditableTitle: View {
+    let text: String
+    let isEnabled: Bool
+    let save: (String) -> Void
+
+    @State private var draft = ""
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        Group {
+            if isEnabled {
+                TextField("Title", text: $draft, axis: .vertical)
+                    .focused($isFocused)
+                    .submitLabel(.done)
+                    // A vertical field inserts Return as a newline: treat it
+                    // as "done" instead (titles are one paragraph).
+                    .onChange(of: draft) {
+                        if draft.contains("\n") {
+                            draft = draft.replacingOccurrences(of: "\n", with: "")
+                            isFocused = false
+                        }
+                    }
+                    .onChange(of: isFocused) { if !isFocused { commit() } }
+            } else {
+                Text(text).textSelection(.enabled)
+            }
+        }
+        .font(.title2.weight(.bold))
+        .onAppear { draft = text }
+        .onChange(of: text) { if !isFocused { draft = text } }
+    }
+
+    private func commit() {
+        let next = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        if next.isEmpty || next == text {
+            draft = text
+        } else {
+            save(next)
+        }
+    }
+}
+
+/// Description card: rendered markdown; tap to edit the source, Done saves.
+struct EditableDescription: View {
+    let text: String
+    let isEnabled: Bool
+    let save: (String) -> Void
+
+    @State private var draft = ""
+    @State private var isEditing = false
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        DetailSection(title: "Description") {
+            DetailCard {
+                if isEditing {
+                    VStack(alignment: .trailing, spacing: 8) {
+                        TextField("Add a description…", text: $draft, axis: .vertical)
+                            .lineLimit(4 ... 20)
+                            .font(.callout)
+                            .focused($isFocused)
+                        Button("Done") { isFocused = false }
+                            .font(.subheadline.weight(.semibold))
+                    }
+                    .padding(.vertical, 12)
+                    .onChange(of: isFocused) { if !isFocused { finish() } }
+                } else {
+                    Group {
+                        if text.isEmpty {
+                            Text("Add a description…").foregroundStyle(.tertiary)
+                        } else {
+                            MarkdownText(text).textSelection(.enabled)
+                        }
+                    }
+                    .font(.callout)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, 14)
+                    .contentShape(.rect)
+                    .onTapGesture {
+                        guard isEnabled else { return }
+                        draft = text
+                        isEditing = true
+                        isFocused = true
+                    }
+                }
+            }
+        }
+    }
+
+    private func finish() {
+        isEditing = false
+        let next = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        if next != text { save(next) }
+    }
+}
+
+/// "Assignees" row; tapping opens a picker of the people who may be assigned.
+/// Every toggle saves right away.
+struct AssigneesRow: View {
+    let selected: [String]
+    let candidates: [API.PickerUser]
+    let user: (String) -> API.DisplayUser?
+    let isEnabled: Bool
+    let save: ([String]) -> Void
+
+    @State private var isPicking = false
+
+    var body: some View {
+        DetailRow(label: "Assignees") {
+            Group {
+                if selected.isEmpty {
+                    Text(isEnabled ? "Add" : "None")
+                        .foregroundStyle(isEnabled ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                } else {
+                    PeopleLine(users: selected.map(user))
+                }
+            }
+        }
+        .contentShape(.rect)
+        .onTapGesture { if isEnabled { isPicking = true } }
+        .popover(isPresented: $isPicking) {
+            NavigationStack {
+                List(candidates) { candidate in
+                    Button { toggle(candidate.id) } label: {
+                        HStack(spacing: 10) {
+                            AvatarView(user: user(candidate.id) ?? API.DisplayUser(name: candidate.name, color: candidate.color), size: 26)
+                            Text(candidate.name).foregroundStyle(.primary)
+                            Spacer()
+                            if selected.contains(candidate.id) {
+                                Image(systemName: "checkmark").foregroundStyle(.tint).fontWeight(.semibold)
+                            }
+                        }
+                    }
+                }
+                .navigationTitle("Assignees")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { isPicking = false }
+                    }
+                }
+            }
+            .frame(minWidth: 320, minHeight: 420)
+            .presentationDetents([.medium, .large])
+        }
+    }
+
+    private func toggle(_ id: String) {
+        save(selected.contains(id) ? selected.filter { $0 != id } : selected + [id])
+    }
+}
+
+/// Tag pills with "+" to add one; long-press a tag to remove it.
+struct EditableTags: View {
+    let tags: [String]
+    let isEnabled: Bool
+    let save: ([String]) -> Void
+
+    @State private var isAdding = false
+    @State private var newTag = ""
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ForEach(tags, id: \.self) { tag in
+                TagChips(tags: [tag], size: .pill)
+                    .contextMenu {
+                        if isEnabled {
+                            Button("Remove Tag", systemImage: "minus.circle", role: .destructive) {
+                                save(tags.filter { $0 != tag })
+                            }
+                        }
+                    }
+            }
+            if isEnabled {
+                Button {
+                    newTag = ""
+                    isAdding = true
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 34, height: 34)
+                        .background(Color(.secondarySystemGroupedBackground), in: .circle)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Add Tag")
+            }
+        }
+        .alert("Add Tag", isPresented: $isAdding) {
+            TextField("Tag", text: $newTag)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            Button("Cancel", role: .cancel) {}
+            Button("Add") {
+                let tag = newTag.trimmingCharacters(in: .whitespaces).lowercased()
+                if !tag.isEmpty, !tags.contains(tag) { save(tags + [tag]) }
+            }
+        }
+    }
+}
+
+/// Checklist card: tap the circle to tick, edit text in place, "Add item"
+/// at the end, long-press to delete. Saves the whole list on each change.
+struct EditableChecklistCard: View {
+    let items: [API.ChecklistEntry]
+    let isEnabled: Bool
+    let save: ([API.ChecklistEntry]) -> Void
+
+    @State private var newItem = ""
+    @FocusState private var isAddingFocused: Bool
+
+    var body: some View {
+        let done = items.count { $0.done }
+        DetailSection(title: "Checklist", trailing: items.isEmpty ? nil : "\(done) of \(items.count)") {
+            DetailCard {
+                if !items.isEmpty {
+                    ProgressView(value: Double(done), total: Double(items.count))
+                        .tint(TaskStatus.done.color)
+                        .padding(.top, 14)
+                        .padding(.bottom, 4)
+                }
+                ForEach(Array(items.enumerated()), id: \.offset) { index, item in
+                    if index > 0 { DetailDivider() }
+                    ChecklistItemRow(item: item, isEnabled: isEnabled) { change in
+                        var next = items
+                        switch change {
+                        case .toggle: next[index].done.toggle()
+                        case .rename(let text): next[index].text = text
+                        case .delete: next.remove(at: index)
+                        }
+                        save(next)
+                    }
+                }
+                if isEnabled {
+                    if !items.isEmpty { DetailDivider() }
+                    HStack(spacing: 12) {
+                        Image(systemName: "plus.circle.fill")
+                            .font(.title3)
+                            .foregroundStyle(.tint)
+                        TextField("Add item", text: $newItem)
+                            .focused($isAddingFocused)
+                            .submitLabel(.done)
+                            .onSubmit(add)
+                    }
+                    .padding(.vertical, 11)
+                }
+            }
+        }
+    }
+
+    private func add() {
+        let text = newItem.trimmingCharacters(in: .whitespaces)
+        guard !text.isEmpty else { return }
+        save(items + [API.ChecklistEntry(text: text)])
+        newItem = ""
+        isAddingFocused = true // keep going, like Reminders
+    }
+}
+
+private struct ChecklistItemRow: View {
+    enum Change { case toggle, rename(String), delete }
+
+    let item: API.ChecklistEntry
+    let isEnabled: Bool
+    let change: (Change) -> Void
+
+    @State private var draft = ""
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Button { change(.toggle) } label: {
+                Image(systemName: item.done ? "checkmark.circle.fill" : "circle")
+                    .font(.title3)
+                    .foregroundStyle(item.done ? TaskStatus.done.color : .secondary)
+            }
+            .buttonStyle(.plain)
+            .disabled(!isEnabled)
+            .accessibilityLabel(item.done ? "Mark not done" : "Mark done")
+
+            // Done items read as struck-through text (a text field can't
+            // strike); untick one to edit it.
+            if isEnabled && !item.done {
+                TextField("Item", text: $draft)
+                    .focused($isFocused)
+                    .submitLabel(.done)
+                    .onChange(of: isFocused) { if !isFocused { commit() } }
+            } else {
+                Text(item.text)
+                    .strikethrough(item.done, color: .secondary)
+                    .foregroundStyle(item.done ? .secondary : .primary)
+            }
+        }
+        .padding(.vertical, 11)
+        .contextMenu {
+            if isEnabled {
+                Button("Delete", systemImage: "trash", role: .destructive) { change(.delete) }
+            }
+        }
+        .onAppear { draft = item.text }
+        .onChange(of: item.text) { if !isFocused { draft = item.text } }
+    }
+
+    /// Clearing an item's text deletes it.
+    private func commit() {
+        let next = draft.trimmingCharacters(in: .whitespaces)
+        if next.isEmpty {
+            change(.delete)
+        } else if next != item.text {
+            change(.rename(next))
+        }
+    }
+}
+
+/// "Due" row: a compact date picker, ✕ to clear; "Add" when unset.
+struct DueRow: View {
+    let day: String?
+    let isClosed: Bool
+    let isEnabled: Bool
+    let save: (FieldChange<String>) -> Void
+
+    var body: some View {
+        DetailRow(label: "Due") {
+            if !isEnabled {
+                if day == nil { Text("None").foregroundStyle(.secondary) }
+                else { DueLabel(day: day, isClosed: isClosed) }
+            } else if let date = Day.date(from: day) {
+                HStack(spacing: 6) {
+                    DatePicker("Due", selection: Binding(
+                        get: { date },
+                        set: { save(.set(Day.string(from: $0))) }
+                    ), displayedComponents: .date)
+                    .labelsHidden()
+                    Button { save(.clear) } label: {
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Remove Due Date")
+                }
+            } else {
+                Button("Add") { save(.set(Day.string(from: .now))) }
+            }
+        }
+    }
+}
+
+/// "Estimate" row with common durations.
+struct EstimateRow: View {
+    let minutes: Int?
+    let isEnabled: Bool
+    let save: (FieldChange<Int>) -> Void
+
+    private static let options = [30, 60, 120, 180, 240, 480, 960, 1440]
+
+    var body: some View {
+        DetailRow(label: "Estimate") {
+            Menu {
+                Button("None") { save(.clear) }
+                ForEach(Self.options, id: \.self) { option in
+                    Button(Self.label(option)) { save(.set(option)) }
+                }
+            } label: {
+                Text(minutes.map(Self.label) ?? (isEnabled ? "Add" : "None"))
+                    .font(minutes == nil ? .body : .mono(.body))
+            }
+            // A Menu tints its label: accent for "Add", plain for a value.
+            .tint(minutes == nil && isEnabled ? Color.accentColor : .primary)
+            .disabled(!isEnabled)
+        }
+    }
+
+    private static func label(_ minutes: Int) -> String {
+        Duration.seconds(minutes * 60).formatted(.units(allowed: [.hours, .minutes], width: .narrow))
+    }
+}

@@ -7,6 +7,11 @@ extension API {
     public struct DisplayUser: Codable, Sendable, Hashable {
         public let name: String
         public let color: String
+
+        public init(name: String, color: String) {
+            self.name = name
+            self.color = color
+        }
     }
 
     public struct PickerUser: Codable, Sendable, Hashable, Identifiable {
@@ -16,9 +21,16 @@ extension API {
     }
 
     public struct ChecklistEntry: Codable, Sendable, Hashable {
-        public let id: String?
-        public let text: String
-        public let done: Bool
+        /// nil for items created on this device; the server assigns one.
+        public var id: String?
+        public var text: String
+        public var done: Bool
+
+        public init(id: String? = nil, text: String, done: Bool = false) {
+            self.id = id
+            self.text = text
+            self.done = done
+        }
     }
 
     public struct TaskComment: Codable, Sendable, Hashable {
@@ -39,29 +51,29 @@ extension API {
         public let id: String
         /// Human key, e.g. "SIWEB-55".
         public let key: String
-        public let title: String
+        public var title: String
         // var: stores apply optimistic edits to their copy.
         public var status: String
         public var priority: String
-        public let type: String?
+        public var type: String?
         /// Project key.
         public let project: String
         /// Day, "yyyy-MM-dd".
-        public let due: String?
+        public var due: String?
         /// Minutes.
-        public let estimate: Int?
-        public let assignees: [String]?
-        public let tags: [String]?
+        public var estimate: Int?
+        public var assignees: [String]?
+        public var tags: [String]?
         public let createdBy: String?
         public let createdAt: String?
         public let updated: String?
-        public let description: String?
-        public let checklist: [ChecklistEntry]?
+        public var description: String?
+        public var checklist: [ChecklistEntry]?
         public let comments: [TaskComment]?
         public let blocked: Bool?
         public let loggedMinutes: Int?
-        public let checklistDone: Int?
-        public let checklistTotal: Int?
+        public var checklistDone: Int?
+        public var checklistTotal: Int?
         public let plannedFor: String?
         public let sourceTicket: SourceTicket?
 
@@ -102,16 +114,51 @@ public enum TaskScope: String, CaseIterable, Sendable {
     case all
 }
 
-/// PATCH body — only non-nil fields are sent.
-public struct TaskPatch: Encodable, Sendable {
-    public var status: String?
-    public var priority: String?
-    public var title: String?
+/// A field change in a PATCH: a new value, or clearing it (sent as null).
+public enum FieldChange<Value: Encodable & Sendable>: Encodable, Sendable {
+    case set(Value)
+    case clear
 
-    public init(status: TaskStatus? = nil, priority: TaskPriority? = nil, title: String? = nil) {
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        switch self {
+        case .set(let value): try container.encode(value)
+        case .clear: try container.encodeNil()
+        }
+    }
+}
+
+/// PATCH body — only set fields are sent.
+public struct TaskPatch: Encodable, Sendable {
+    public var status: TaskStatus.RawValue?
+    public var priority: TaskPriority.RawValue?
+    public var type: TaskType.RawValue?
+    public var title: String?
+    public var description: String?
+    /// Day, "yyyy-MM-dd".
+    public var due: FieldChange<String>?
+    /// Minutes.
+    public var estimate: FieldChange<Int>?
+    public var tags: [String]?
+    public var checklist: [API.ChecklistEntry]?
+    public var assigneeIds: [String]?
+
+    public init(
+        status: TaskStatus? = nil, priority: TaskPriority? = nil, type: TaskType? = nil,
+        title: String? = nil, description: String? = nil,
+        due: FieldChange<String>? = nil, estimate: FieldChange<Int>? = nil,
+        tags: [String]? = nil, checklist: [API.ChecklistEntry]? = nil, assigneeIds: [String]? = nil
+    ) {
         self.status = status?.rawValue
         self.priority = priority?.rawValue
+        self.type = type?.rawValue
         self.title = title
+        self.description = description
+        self.due = due
+        self.estimate = estimate
+        self.tags = tags
+        self.checklist = checklist
+        self.assigneeIds = assigneeIds
     }
 }
 

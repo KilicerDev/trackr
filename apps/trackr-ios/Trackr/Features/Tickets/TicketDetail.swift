@@ -13,6 +13,7 @@ struct TicketDetail: View {
     @State private var draft = ""
     @State private var isInternal = false
     @State private var isSending = false
+    @State private var isEditingDescription = false
     @State private var editError: String?
 
     private var store: TicketStore { workspace.tickets }
@@ -24,8 +25,11 @@ struct TicketDetail: View {
                 DetailScroll {
                     header(ticket)
                     properties(ticket)
-                    if let checklist = ticket.checklist, !checklist.isEmpty {
-                        ChecklistCard(items: checklist)
+                    // Open to every participant, not only agents.
+                    if extras != nil || !(ticket.checklist ?? []).isEmpty {
+                        EditableChecklistCard(items: ticket.checklist ?? [], isEnabled: extras != nil) { items in
+                            edit { try await store.setChecklist(items, for: ticketID) }
+                        }
                     }
                     if let linked = extras?.linkedTasks, !linked.isEmpty {
                         linkedTasks(linked)
@@ -43,7 +47,7 @@ struct TicketDetail: View {
 
     private func header(_ ticket: API.Ticket) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            DetailHeader(title: ticket.subject) {
+            DetailHeader {
                 Menu {
                     ForEach(TicketCategory.allCases) { category in
                         Button(category.label) { edit { try await store.setCategory(category, for: ticketID) } }
@@ -53,6 +57,10 @@ struct TicketDetail: View {
                               color: ticket.ticketCategory.color, showsChevron: canEdit)
                 }
                 .disabled(!canEdit)
+            } title: {
+                EditableTitle(text: ticket.subject, isEnabled: canEdit) { subject in
+                    edit { try await store.edit(ticketID, TicketPatch(subject: subject)) { $0.subject = subject } }
+                }
             }
 
             ScrollView(.horizontal, showsIndicators: false) {
@@ -65,7 +73,9 @@ struct TicketDetail: View {
                              isEnabled: canEdit) { PriorityBars(priority: $0) } select: { priority in
                         edit { try await store.setPriority(priority, for: ticketID) }
                     }
-                    if let tags = ticket.tags { TagChips(tags: tags, size: .pill) }
+                    EditableTags(tags: ticket.tags ?? [], isEnabled: canEdit) { tags in
+                        edit { try await store.edit(ticketID, TicketPatch(tags: tags)) { $0.tags = tags } }
+                    }
                 }
             }
             .scrollClipDisabled()
@@ -89,9 +99,10 @@ struct TicketDetail: View {
                     }
                 }
             }
-            if let assignees = ticket.assignees, !assignees.isEmpty {
-                DetailDivider()
-                DetailRow(label: "Assignees") { PeopleLine(users: assignees.map(user)) }
+            DetailDivider()
+            AssigneesRow(selected: ticket.assignees ?? [], candidates: extras?.assignableUsers ?? [],
+                         user: user, isEnabled: canEdit) { ids in
+                edit { try await store.edit(ticketID, TicketPatch(assigneeIds: ids)) { $0.assignees = ids } }
             }
         }
     }
@@ -116,8 +127,20 @@ struct TicketDetail: View {
         DetailSection(title: "Conversation", trailing: ticket.messageCount.map(String.init)) {
             VStack(spacing: 10) {
                 if let description = ticket.description, !description.isEmpty {
+                    // The ticket's description opens the conversation; agents
+                    // edit it from its long-press menu.
                     MessageCard(author: ticket.customerId.flatMap(user), badge: "Customer",
                                 timestamp: ticket.createdAt, text: description)
+                        .contextMenu {
+                            if canEdit {
+                                Button("Edit Description", systemImage: "pencil") { isEditingDescription = true }
+                            }
+                        }
+                        .sheet(isPresented: $isEditingDescription) {
+                            TextEditSheet(title: "Description", text: description) { text in
+                                edit { try await store.edit(ticketID, TicketPatch(description: text)) { $0.description = text } }
+                            }
+                        }
                 }
                 if let messages = extras?.messages {
                     ForEach(ConversationItem.group(messages)) { item in
