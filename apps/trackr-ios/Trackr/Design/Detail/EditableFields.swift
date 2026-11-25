@@ -106,8 +106,9 @@ struct EditableDescription: View {
     }
 }
 
-/// "Assignees" row; tapping opens a picker of the people who may be assigned.
-/// Every toggle saves right away.
+/// "Assignees" row; tapping opens a native menu of the people who may be
+/// assigned. It stays open while picking (several people), each toggle
+/// saves right away.
 struct AssigneesRow: View {
     let selected: [String]
     let candidates: [API.PickerUser]
@@ -115,50 +116,32 @@ struct AssigneesRow: View {
     let isEnabled: Bool
     let save: ([String]) -> Void
 
-    @State private var isPicking = false
-
     var body: some View {
-        DetailRow(label: "Assignees") {
-            Group {
+        Menu {
+            ForEach(candidates) { candidate in
+                Toggle(candidate.name, isOn: Binding(
+                    get: { selected.contains(candidate.id) },
+                    set: { isOn in
+                        save(isOn ? selected + [candidate.id] : selected.filter { $0 != candidate.id })
+                    }
+                ))
+            }
+        } label: {
+            DetailRow(label: "Assignees") {
                 if selected.isEmpty {
                     Text(isEnabled ? "Add" : "None")
-                        .foregroundStyle(isEnabled ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                        .foregroundStyle(isEnabled ? Color.accentColor : .secondary)
                 } else {
                     PeopleLine(users: selected.map(user))
+                        .foregroundStyle(.primary)
                 }
             }
+            .contentShape(.rect)
         }
-        .contentShape(.rect)
-        .onTapGesture { if isEnabled { isPicking = true } }
-        .popover(isPresented: $isPicking) {
-            NavigationStack {
-                List(candidates) { candidate in
-                    Button { toggle(candidate.id) } label: {
-                        HStack(spacing: 10) {
-                            AvatarView(user: user(candidate.id) ?? API.DisplayUser(name: candidate.name, color: candidate.color), size: 26)
-                            Text(candidate.name).foregroundStyle(.primary)
-                            Spacer()
-                            if selected.contains(candidate.id) {
-                                Image(systemName: "checkmark").foregroundStyle(.tint).fontWeight(.semibold)
-                            }
-                        }
-                    }
-                }
-                .navigationTitle("Assignees")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Done") { isPicking = false }
-                    }
-                }
-            }
-            .frame(minWidth: 320, minHeight: 420)
-            .presentationDetents([.medium, .large])
-        }
-    }
-
-    private func toggle(_ id: String) {
-        save(selected.contains(id) ? selected.filter { $0 != id } : selected + [id])
+        .menuActionDismissBehavior(.disabled)
+        // The row reads as plain content, not as an accent-tinted button.
+        .tint(.primary)
+        .disabled(!isEnabled || candidates.isEmpty)
     }
 }
 
