@@ -180,6 +180,7 @@ struct TicketDetail: View {
 
     private func loadExtras() async {
         do { extras = try await store.detail(id: ticketID) }
+        catch where error.isCancellation {} // view restarted its task
         catch { editError = error.localizedDescription }
     }
 

@@ -41,7 +41,6 @@ struct SettingsView: View {
                 }
             }
             .navigationTitle("Settings")
-            .shellToolbar()
         }
         .sheet(isPresented: $isAddingWorkspace) {
             SignInView()

@@ -25,10 +25,13 @@ public final class ProjectStore {
     }
 
     public func load() async {
+        let previous = state
         state = .loading
         do {
             projects = try await client.projects().projects
             state = .loaded
+        } catch where error.isCancellation {
+            state = previous
         } catch {
             state = .failed(error.localizedDescription)
         }

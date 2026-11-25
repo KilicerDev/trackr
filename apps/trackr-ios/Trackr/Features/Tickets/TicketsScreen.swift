@@ -59,7 +59,6 @@ struct TicketsScreen: View {
                 }
             }
             .task { if store.state == .idle { await store.load() } }
-            .shellToolbar()
         }
         .itemInspector(selection: $selection, isCompact: { sizeClass == .compact }) { id in
             if store.ticket(id: id) != nil { TicketDetail(ticketID: id) }

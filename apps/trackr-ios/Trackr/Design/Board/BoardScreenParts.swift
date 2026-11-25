@@ -130,21 +130,20 @@ private struct ItemInspector<Detail: View>: ViewModifier {
     let detail: (String) -> Detail
 
     func body(content: Content) -> some View {
-        content
-            .inspector(isPresented: isPresented) {
-                NavigationStack {
-                    if let selection {
-                        detail(selection)
-                            .id(selection)
-                            .toolbar {
-                                ToolbarItem(placement: .topBarTrailing) {
-                                    Button("Close", systemImage: "xmark") { self.selection = nil }
-                                }
+        content.inspector(isPresented: isPresented) {
+            NavigationStack {
+                if let selection {
+                    detail(selection)
+                        .id(selection)
+                        .toolbar {
+                            ToolbarItem(placement: .topBarTrailing) {
+                                Button("Close", systemImage: "xmark") { self.selection = nil }
                             }
-                    }
+                        }
                 }
-                .inspectorColumnWidth(min: 360, ideal: 420, max: 560)
             }
+            .inspectorColumnWidth(min: 360, ideal: 420, max: 560)
+        }
     }
 
     private var isPresented: Binding<Bool> {

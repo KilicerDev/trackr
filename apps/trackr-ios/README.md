@@ -11,9 +11,8 @@ Open `Trackr.xcodeproj`, pick the **Trackr** scheme and any simulator.
 Trackr.xcodeproj           one app target, synchronized folders (no file lists)
 Trackr/                    the app — UI only
   App/                     entry point, RootView (launch → sign-in → shell)
-  Shell/                   navigation: AppSection (single list of
-                           destinations), AppShell (sidebar on wide iPads,
-                           bottom tab bar everywhere else), shellToolbar,
+  Shell/                   adaptive navigation: AppSection (single list of
+                           destinations), AppShell, ListDetailSplit,
                            SectionPlaceholder
   Features/<Name>/         one folder per feature (SignIn, Settings, Tasks,
                            Tickets, …): screen, card, row, detail
@@ -37,23 +36,20 @@ Packages/TrackrKit/        everything that isn't UI — builds/tests without a s
 
 Rules of thumb:
 
-- **No device checks.** Layout follows the available width. iPad windows
-  resize and the Duo folds at runtime, so "which device" is never the right
-  question.
-- **The tab bar is never at the top.** The top of a screen is always one
-  toolbar row; sections live in a sidebar (wide iPad) or a bottom tab bar.
-  Every screen applies `.shellToolbar()` inside its NavigationStack (it adds
-  "show sidebar" when needed).
+- **No device checks.** Layout follows the available width (size classes,
+  `NavigationSplitView`, `.sidebarAdaptable`). iPad windows resize and the
+  Duo folds at runtime, so "which device" is never the right question.
 - **New screen** → `Trackr/Features/<Name>/`, then route it in
   `SectionScreen` (AppShell.swift). Navigation entries live only in
-  `AppSection`.
+  `AppSection`. List/detail screens wrap themselves in `ListDetailSplit`,
+  not a raw `NavigationSplitView` (it avoids a second sidebar toggle on iPad).
 - **New board section** → like Tasks/Tickets:
   `TrackrKit`: `API/<Domain>.swift`, `Workspace/<Domain>Store.swift` (load,
   optimistic edits) and a `BoardItem` conformance (groups, search, urgency;
   tested). App: `<Name>Screen` wires `BoardView` / `GroupedList`,
   `BoardOptionsMenu`, `LoadStateOverlay` and `.itemInspector` from
   `Design/Board` — the domain only adds `<Name>Card`, `<Name>Row`,
-  `<Name>Detail`.
+  `<Name>Detail`. `ListDetailSplit` is for plain list → detail sections.
 - **Look:** native iOS controls and system colors. trackr-specific are only
   the accent, the web taxonomy colors and mono for keys/dates/counts — use
   the `Design/` pieces instead of re-styling per screen.

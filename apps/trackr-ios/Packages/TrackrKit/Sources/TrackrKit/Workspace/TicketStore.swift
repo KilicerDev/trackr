@@ -35,12 +35,15 @@ public final class TicketStore {
 
     public func load(segment: TicketSegment? = nil) async {
         if let segment { self.segment = segment }
+        let previous = state
         state = .loading
         do {
             let list = try await client.tickets(segment: self.segment)
             tickets = list.tickets
             users = list.users
             state = .loaded
+        } catch where error.isCancellation {
+            state = previous
         } catch {
             state = .failed(error.localizedDescription)
         }

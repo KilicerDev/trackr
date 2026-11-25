@@ -1,16 +1,16 @@
 //
-//  The signed-in shell. The top of every screen is always exactly one
-//  toolbar row — the tab bar never sits up there, because iPadOS' floating
-//  top tab bar shares that row with each screen's toolbar (search, view
-//  options) and makes it jump whenever space changes:
+//  The signed-in shell — one declaration for every device:
 //
-//    • iPhone, folded Duo, iPad portrait, narrower windows:
-//      bottom tab bar
-//    • wide iPad windows (landscape): sidebar; hide it and the sections
-//      move into the same bottom tab bar
+//    • iPhone, folded Duo: bottom tab bar
+//    • iPad portrait / narrower windows: the same bottom tab bar — iPadOS
+//      would float it at the top, where it collides with each screen's
+//      toolbar (search, view options)
+//    • iPad landscape / wide windows: sidebar (its button still switches to
+//      the floating top bar, which has room there)
 //
-//  Placement is chosen by width only; the screens always get the real size
-//  class, so boards, inspectors and lists keep their iPad layouts.
+//  The tab bar placement is chosen by width only; the screens inside always
+//  get the real size class, so the board, inspector and split views keep
+//  their regular-width layouts on iPad. No device checks anywhere.
 //
 
 import SwiftUI
@@ -18,29 +18,17 @@ import TrackrKit
 
 struct AppShell: View {
     @Environment(Workspace.self) private var workspace
-    @Environment(\.horizontalSizeClass) private var sizeClass
     @SceneStorage("shell.section") private var selection: AppSection = .inbox
-    @SceneStorage("shell.sidebarVisible") private var sidebarVisible = true
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
-    /// Narrower windows get the bottom tab bar instead of the sidebar.
+    /// Narrower regular-width windows get the bottom tab bar.
     private static let sidebarMinWidth: CGFloat = 1100
+    private static let floatingTabBarHeight: CGFloat = 72
 
     var body: some View {
         GeometryReader { geometry in
-            if sizeClass == .regular, geometry.size.width >= Self.sidebarMinWidth {
-                if sidebarVisible {
-                    sidebarShell
-                } else {
-                    // Wide: the centered bar clears the inspector.
-                    tabShell(barOverlapsInspector: false)
-                        .environment(\.showSidebar, ShowSidebarAction { [sidebar = $sidebarVisible] in
-                            withAnimation { sidebar.wrappedValue = true }
-                        })
-                }
-            } else {
-                // iPad portrait: the bar reaches under the inspector.
-                tabShell(barOverlapsInspector: sizeClass == .regular)
-            }
+            tabs(width: geometry.size.width)
+                .environment(\.horizontalSizeClass, tabBarSizeClass(width: geometry.size.width))
         }
         .task { await workspace.refresh() }
         .onChange(of: visibleSections) {
@@ -48,100 +36,36 @@ struct AppShell: View {
         }
     }
 
-    // MARK: - Sidebar (wide windows)
-
-    /// A plain column next to the screen, not a NavigationSplitView: the
-    /// split view takes over the screens' toolbars (and their inspectors'),
-    /// so with it the board's title and buttons jumped into its bar.
-    /// Hiding the sidebar switches to the bottom-bar shell; the screens then
-    /// offer "show sidebar" in their toolbar (shellToolbar).
-    private var sidebarShell: some View {
-        HStack(spacing: 0) {
-            NavigationStack {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 2) {
-                        ForEach(sections(in: .primary)) { sidebarRow($0) }
-                        sidebarRow(.search)
-                        Text("Workspace")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 12)
-                            .padding(.top, 20)
-                            .padding(.bottom, 6)
-                        ForEach(sections(in: .workspace)) { sidebarRow($0) }
-                    }
-                    .padding(.horizontal, 12)
-                }
-                .background(Color(.systemGroupedBackground))
-                .navigationTitle("trackr")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button("Hide Sidebar", systemImage: "sidebar.left") {
-                            withAnimation { sidebarVisible = false }
-                        }
-                    }
-                }
-            }
-            .frame(width: Self.sidebarWidth)
-
-            Divider().ignoresSafeArea()
-
-            screen(for: selection)
-        }
+    /// Compact makes UIKit draw the iPhone-style bottom bar; screens get the
+    /// real size class back in `screen(for:)`.
+    private func tabBarSizeClass(width: CGFloat) -> UserInterfaceSizeClass? {
+        sizeClass == .regular && width >= Self.sidebarMinWidth ? .regular : .compact
     }
 
-    private static let sidebarWidth: CGFloat = 300
-    private static let floatingTabBarHeight: CGFloat = 72
-
-    /// Sidebar row: tinted icon, title, unread count; the selected one sits
-    /// on a rounded highlight like the system sidebar.
-    private func sidebarRow(_ section: AppSection) -> some View {
-        let isSelected = selection == section
-        let count = section == .inbox ? workspace.me?.unreadCount ?? 0 : 0
-        return Button { selection = section } label: {
-            HStack(spacing: 12) {
-                Image(systemName: section.systemImage)
-                    .foregroundStyle(.tint)
-                    .frame(width: 24)
-                Text(section.title)
-                    .foregroundStyle(.primary)
-                Spacer()
-                if count > 0 {
-                    Text("\(count)").font(.mono(.subheadline)).foregroundStyle(.secondary)
-                }
-            }
-            .padding(.horizontal, 12)
-            .frame(height: 44)
-            .background(isSelected ? AnyShapeStyle(.fill.tertiary) : AnyShapeStyle(.clear), in: .rect(cornerRadius: 12))
-            .contentShape(.rect(cornerRadius: 12))
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
-    }
-
-    // MARK: - Bottom tab bar
-
-    /// The compact size class makes UIKit draw the iPhone-style bottom bar
-    /// on iPad too; `screen(for:)` hands the real size class back.
-    private func tabShell(barOverlapsInspector: Bool) -> some View {
-        let inset = barOverlapsInspector ? Self.floatingTabBarHeight : 0
+    private func tabs(width: CGFloat) -> some View {
+        // iPad with the bottom bar: it floats across the inspector without
+        // giving it a safe area. iPhone shows details as sheets above it.
+        let inset = sizeClass == .regular && width < Self.sidebarMinWidth ? Self.floatingTabBarHeight : 0
         return TabView(selection: $selection) {
             ForEach(sections(in: .primary)) { tab(for: $0, inset: inset) }
+
+            // iPadOS lists ungrouped tabs above all sections, so everything
+            // after the primary tabs lives in this section.
             TabSection("Workspace") {
                 ForEach(sections(in: .workspace)) { tab(for: $0, inset: inset) }
             }
+
             Tab(value: AppSection.search, role: .search) {
                 screen(for: .search)
             }
         }
         .tabViewStyle(.sidebarAdaptable)
+        // Wide iPad windows open with the sidebar rather than the top bar.
+        .defaultAdaptableTabBarPlacement(.sidebar)
+        // The bottom bar shrinks while scrolling the board/list.
         .tabBarMinimizeBehavior(.onScrollDown)
-        .environment(\.horizontalSizeClass, .compact)
     }
 
-    /// `inset`: how far the floating bar reaches into the inspector, for its
-    /// composer (iPhone shows details as sheets above the bar: 0).
     private func tab(for section: AppSection, inset: CGFloat) -> some TabContent<AppSection> {
         Tab(section.title, systemImage: section.systemImage, value: section) {
             screen(for: section)
@@ -149,8 +73,6 @@ struct AppShell: View {
         }
         .badge(section == .inbox ? workspace.me?.unreadCount ?? 0 : 0)
     }
-
-    // MARK: - Helpers
 
     private func screen(for section: AppSection) -> some View {
         SectionScreen(section: section)
@@ -164,6 +86,15 @@ struct AppShell: View {
     private func sections(in group: AppSection.Group) -> [AppSection] {
         visibleSections.filter { $0.group == group }
     }
+}
+
+extension EnvironmentValues {
+    /// How far the iPad's floating bottom tab bar reaches into panels that
+    /// don't get its safe area (the inspector); 0 elsewhere. Use it as plain
+    /// padding on bottom-pinned controls (a composer) — never as the
+    /// inspector's safe area: changing that makes the tab view and the
+    /// inspector re-lay each other out endlessly.
+    @Entry var floatingTabBarInset: CGFloat = 0
 }
 
 /// Maps a section to its screen. Sections without a real screen yet show

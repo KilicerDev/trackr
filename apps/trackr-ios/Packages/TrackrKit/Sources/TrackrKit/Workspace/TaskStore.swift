@@ -31,12 +31,15 @@ public final class TaskStore {
 
     public func load(scope: TaskScope? = nil) async {
         if let scope { self.scope = scope }
+        let previous = state
         state = .loading
         do {
             let list = try await client.tasks(scope: self.scope)
             tasks = list.tasks
             users = list.users
             state = .loaded
+        } catch where error.isCancellation {
+            state = previous
         } catch {
             state = .failed(error.localizedDescription)
         }
