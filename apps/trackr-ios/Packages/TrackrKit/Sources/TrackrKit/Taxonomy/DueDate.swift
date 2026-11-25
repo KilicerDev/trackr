@@ -7,6 +7,11 @@ public enum Day {
         guard let parts = day?.split(separator: "-").compactMap({ Int($0) }), parts.count == 3 else { return nil }
         return calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
     }
+
+    /// Whole days from today to `date`: 0 today, negative when past.
+    public static func days(until date: Date, now: Date = .now, calendar: Calendar = .current) -> Int {
+        calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: date)).day ?? 0
+    }
 }
 
 /// How urgent a due date reads (web parity: overdue red, today accent,
@@ -19,8 +24,7 @@ public enum DueTone: Sendable {
             self = .normal
             return
         }
-        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: due).day ?? 0
-        self = switch days {
+        self = switch Day.days(until: due, now: now, calendar: calendar) {
         case ..<0: .overdue
         case 0: .today
         case 1 ... 3: .soon

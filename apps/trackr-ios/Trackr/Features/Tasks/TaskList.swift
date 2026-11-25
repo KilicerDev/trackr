@@ -1,96 +1,51 @@
 import SwiftUI
 import TrackrKit
 
+/// The "rows" layout: grouped sections with the same collapsible headers
+/// as the board, full width; tapping opens the inspector.
 struct TaskList: View {
-    @Environment(Workspace.self) private var workspace
+    let tasks: [API.Task]
+    let grouping: TaskGrouping
+    let users: [String: API.DisplayUser]
+    @Binding var folds: FoldState
     @Binding var selection: API.Task.ID?
-
-    @State private var query = TaskQuery()
-    @State private var editError: String?
-
-    private var store: TaskStore { workspace.tasks }
+    let actions: TaskActions
 
     var body: some View {
-        let groups = query.groups(store.tasks)
-
-        List(selection: $selection) {
-            ForEach(groups) { group in
+        List {
+            ForEach(TaskQuery.buckets(tasks, by: grouping, users: users)) { bucket in
+                let id = "list/\(bucket.id)"
+                let folded = folds.isFolded(id, byDefault: bucket.isCollapsedByDefault)
                 Section {
-                    ForEach(group.tasks) { task in
-                        TaskRow(task: task, users: store.users)
-                            .swipeActions(edge: .leading) { doneAction(for: task) }
+                    if !folded {
+                        ForEach(bucket.tasks) { task in row(task) }
                     }
                 } header: {
-                    HStack(spacing: 6) {
-                        StatusDot(color: group.status.color)
-                        Text(group.status.label)
-                        Spacer()
-                        Text("\(group.tasks.count)").font(.mono())
+                    if grouping != .none {
+                        TaskBucketHeader(bucket: bucket, users: users, isFolded: folded) {
+                            withAnimation(.snappy(duration: 0.2)) { folds.toggle(id) }
+                        }
+                        .textCase(nil)
                     }
                 }
             }
         }
-        .navigationTitle("Tasks")
-        .searchable(text: $query.search, prompt: "Search tasks")
-        .refreshable { await store.load() }
-        .toolbar { filterMenu }
-        .overlay { emptyState(isEmpty: groups.isEmpty) }
-        .task { if store.state == .idle { await store.load() } }
-        .errorAlert("Couldn't Update Task", message: $editError)
+        .refreshable { await actions.reload() }
     }
 
-    // MARK: - Pieces
-
-    private var filterMenu: some ToolbarContent {
-        ToolbarItem {
-            Menu {
-                Picker("Tasks", selection: scopeBinding) {
-                    Text("Mine").tag(TaskScope.mine)
-                    Text("All").tag(TaskScope.all)
-                }
-                Toggle("Show Closed", isOn: $query.showClosed)
-            } label: {
-                Label("Filter", systemImage: "line.3.horizontal.decrease")
-            }
+    private func row(_ task: API.Task) -> some View {
+        Button { selection = task.id } label: {
+            TaskRow(task: task, users: users)
         }
-    }
-
-    private var scopeBinding: Binding<TaskScope> {
-        Binding(get: { store.scope }, set: { scope in Task { await store.load(scope: scope) } })
-    }
-
-    private func doneAction(for task: API.Task) -> some View {
-        let isDone = task.taskStatus == .done
-        return Button(isDone ? "Reopen" : "Done", systemImage: isDone ? "arrow.uturn.backward" : "checkmark") {
-            Task {
-                do { try await store.setStatus(isDone ? .todo : .done, for: task.id) }
-                catch { editError = error.localizedDescription }
+        .tint(.primary)
+        .listRowBackground(selection == task.id ? Color.accentColor.opacity(0.12) : nil)
+        .swipeActions(edge: .leading) {
+            let isDone = task.taskStatus == .done
+            Button(isDone ? "Reopen" : "Done", systemImage: isDone ? "arrow.uturn.backward" : "checkmark") {
+                actions.setStatus(isDone ? .todo : .done, task.id)
             }
+            .tint(isDone ? .gray : TaskStatus.done.color)
         }
-        .tint(isDone ? .gray : TaskStatus.done.color)
-    }
-
-    @ViewBuilder
-    private func emptyState(isEmpty: Bool) -> some View {
-        if isEmpty {
-            switch store.state {
-            case .idle, .loading:
-                ProgressView()
-            case .failed(let message):
-                ContentUnavailableView {
-                    Label("Couldn't Load Tasks", systemImage: "exclamationmark.triangle")
-                } description: {
-                    Text(message)
-                } actions: {
-                    Button("Try Again") { Task { await store.load() } }
-                }
-            case .loaded:
-                if query.search.isEmpty {
-                    ContentUnavailableView("No Open Tasks", systemImage: "checkmark.circle")
-                } else {
-                    ContentUnavailableView.search(text: query.search)
-                }
-            }
-        }
+        .contextMenu { TaskStatusMenu(task: task, actions: actions) }
     }
 }

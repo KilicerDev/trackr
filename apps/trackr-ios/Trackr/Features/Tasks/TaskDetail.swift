@@ -19,7 +19,9 @@ struct TaskDetail: View {
                 header(task)
                 properties(task)
                 if let tags = task.tags, !tags.isEmpty {
-                    Section("Tags") { TagLine(tags: tags) }
+                    Section("Tags") {
+                        ScrollView(.horizontal, showsIndicators: false) { TagChips(tags: tags) }
+                    }
                 }
                 if let description = task.description, !description.isEmpty {
                     Section("Description") { MarkdownText(description) }
@@ -151,30 +153,5 @@ struct TaskDetail: View {
                 catch { editError = error.localizedDescription }
             }
         })
-    }
-}
-
-/// Tags as small tinted capsules; scrolls sideways when they don't fit.
-private struct TagLine: View {
-    let tags: [String]
-
-    var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 6) { chips }
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) { chips }
-            }
-        }
-    }
-
-    private var chips: some View {
-        ForEach(tags, id: \.self) { tag in
-            Text(tag)
-                .font(.caption.weight(.medium))
-                .padding(.horizontal, 8)
-                .padding(.vertical, 3)
-                .background(.tint.opacity(0.12), in: .capsule)
-                .foregroundStyle(.tint)
-        }
     }
 }

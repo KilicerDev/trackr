@@ -17,7 +17,8 @@ Trackr/                    the app — UI only
   Features/<Name>/         one folder per feature (SignIn, Settings, Tasks, …)
   Design/                  trackr details on top of native iOS: taxonomy
                            colors, mono font, StatusDot, PriorityBars,
-                           AvatarView, DueLabel, MarkdownText, errorAlert
+                           AvatarView, DueLabel/DueCountdown, TagChips,
+                           MarkdownText, FoldState, errorAlert
   Resources/               assets, Info.plist
 Packages/TrackrKit/        everything that isn't UI — builds/tests without a simulator
   Networking/              APIClient (bearer auth, token rotation), APIError
@@ -40,8 +41,10 @@ Rules of thumb:
 - **New section** → copy the Tasks shape (reference feature):
   `TrackrKit`: `API/<Domain>.swift` + `Workspace/<Domain>Store.swift`
   (load, optimistic edits) + a query type for filter/grouping (tested);
-  app: `<Name>Screen` (selection + `ListDetailSplit`), `<Name>List`,
-  `<Name>Row`, `<Name>Detail`.
+  app: `<Name>Screen` (layout + grouping settings, selection, inspector),
+  `<Name>Board` / `<Name>List` / `<Name>Card` / `<Name>Row`, `<Name>Detail`.
+  Boards and lists open details in `.inspector` (iPad panel, iPhone sheet);
+  `ListDetailSplit` is for plain list → detail sections.
 - **Look:** native iOS controls and system colors. trackr-specific are only
   the accent, the web taxonomy colors and mono for keys/dates/counts — use
   the `Design/` pieces instead of re-styling per screen.
