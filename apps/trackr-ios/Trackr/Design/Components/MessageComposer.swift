@@ -60,8 +60,12 @@ struct MessageComposer: View {
             .background(Color.accentColor.opacity(internalOn ? 0.16 : 0), in: .capsule)
             .padding(4)
         }
-        // White like the cards (solid: it sits on the bar's fade effect).
+        // White like the cards. It floats over the conversation with no bar
+        // behind it, so a hairline and a soft shadow keep it apart from a
+        // white message card scrolling underneath.
         .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 24))
+        .overlay { RoundedRectangle(cornerRadius: 24).strokeBorder(.separator, lineWidth: 0.5) }
+        .shadow(color: .black.opacity(0.08), radius: 10, y: 3)
     }
 }
 

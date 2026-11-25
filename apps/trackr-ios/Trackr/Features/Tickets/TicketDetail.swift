@@ -33,10 +33,12 @@ struct TicketDetail: View {
                     }
                     conversation(ticket)
                 }
-                // Native bottom bar: the conversation fades out under it.
+                // Native bottom bar for the composer, without its edge fade:
+                // the field alone floats over the conversation.
                 .safeAreaBar(edge: .bottom) {
                     if extras?.canComment == true { composer(proxy: proxy) }
                 }
+                .scrollEdgeEffectHidden(true, for: .bottom)
                 .task { await loadExtras() }
             }
             .errorAlert("Couldn't Update Ticket", message: $editError)
