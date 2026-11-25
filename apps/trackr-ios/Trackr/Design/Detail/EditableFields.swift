@@ -1,8 +1,9 @@
 //
-//  In-place editing for detail panels (task, ticket): tap and type, like
-//  Reminders. Each field shows its value as plain text when the user may
-//  not edit, and calls `save` once with the final value — on Return or when
-//  focus leaves — never per keystroke.
+//  In-place editing for the detail panel (task, ticket): tap and type, like
+//  Reminders. Each field shows plain text when the user may not edit, and
+//  calls `save` once with the final value — on Return or when focus leaves —
+//  never per keystroke. Values are laid out for PropertyRow (leading-aligned,
+//  neutral text — never accent-coloured).
 //
 
 import SwiftUI
@@ -52,7 +53,7 @@ struct EditableTitle: View {
     }
 }
 
-/// Description card: rendered markdown; tap to edit the source, Done saves.
+/// Description text: rendered markdown; tap to edit the source, Done saves.
 struct EditableDescription: View {
     let text: String
     let isEnabled: Bool
@@ -63,39 +64,31 @@ struct EditableDescription: View {
     @FocusState private var isFocused: Bool
 
     var body: some View {
-        DetailSection(title: "Description") {
-            DetailCard {
-                if isEditing {
-                    VStack(alignment: .trailing, spacing: 8) {
-                        TextField("Add a description…", text: $draft, axis: .vertical)
-                            .lineLimit(4 ... 20)
-                            .font(.callout)
-                            .focused($isFocused)
-                        Button("Done") { isFocused = false }
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.primary)
-                    }
-                    .padding(.vertical, 12)
-                    .onChange(of: isFocused) { if !isFocused { finish() } }
+        if isEditing {
+            VStack(alignment: .trailing, spacing: 8) {
+                TextField("Add a description…", text: $draft, axis: .vertical)
+                    .lineLimit(3 ... 20)
+                    .focused($isFocused)
+                Button("Done") { isFocused = false }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+            }
+            .onChange(of: isFocused) { if !isFocused { finish() } }
+        } else {
+            Group {
+                if text.isEmpty {
+                    Text("Add a description…").foregroundStyle(.tertiary)
                 } else {
-                    Group {
-                        if text.isEmpty {
-                            Text("Add a description…").foregroundStyle(.tertiary)
-                        } else {
-                            MarkdownText(text).textSelection(.enabled)
-                        }
-                    }
-                    .font(.callout)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.vertical, 14)
-                    .contentShape(.rect)
-                    .onTapGesture {
-                        guard isEnabled else { return }
-                        draft = text
-                        isEditing = true
-                        isFocused = true
-                    }
+                    MarkdownText(text)
                 }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(.rect)
+            .onTapGesture {
+                guard isEnabled else { return }
+                draft = text
+                isEditing = true
+                isFocused = true
             }
         }
     }
@@ -107,15 +100,13 @@ struct EditableDescription: View {
     }
 }
 
-/// "Assignees" row. The names open a native menu of the people who may be
-/// assigned; it stays open while picking several.
+/// Assignees value: avatars + names that open a native menu of the people
+/// who may be assigned; it stays open while picking several.
 ///
-/// Checkmarks change instantly (local draft), the save follows shortly
-/// after the last tap: saving per tap changed the names — the menu's
-/// source — while the menu was open, and the system rebuilt it each time
-/// (items flickered). Only the value is the menu's trigger, so the label
-/// stays put and doesn't open it.
-struct AssigneesRow: View {
+/// Checkmarks change instantly (local draft); the save follows shortly
+/// after the last tap — saving per tap changed the names (the menu's source)
+/// while it was open and the system rebuilt the menu each time.
+struct AssigneesMenu: View {
     let selected: [String]
     let candidates: [API.PickerUser]
     let user: (String) -> API.DisplayUser?
@@ -128,27 +119,23 @@ struct AssigneesRow: View {
     private static let saveDelay: Duration = .milliseconds(1200)
 
     var body: some View {
-        DetailRow(label: "Assignees") {
-            Menu {
-                ForEach(candidates) { candidate in
-                    Toggle(candidate.name, isOn: Binding(
-                        get: { (draft ?? selected).contains(candidate.id) },
-                        set: { toggle(candidate.id, on: $0) }
-                    ))
-                }
-            } label: {
-                if selected.isEmpty {
-                    Text(isEnabled ? "Add" : "None")
-                        .foregroundStyle(.secondary)
-                } else {
-                    PeopleLine(users: selected.map(user))
-                        .foregroundStyle(.primary)
-                }
+        Menu {
+            ForEach(candidates) { candidate in
+                Toggle(candidate.name, isOn: Binding(
+                    get: { (draft ?? selected).contains(candidate.id) },
+                    set: { toggle(candidate.id, on: $0) }
+                ))
             }
-            .menuActionDismissBehavior(.disabled)
-            .tint(.primary)
-            .disabled(!isEnabled || candidates.isEmpty)
+        } label: {
+            if selected.isEmpty {
+                Text(isEnabled ? "Add" : "None").foregroundStyle(.secondary)
+            } else {
+                PeopleLine(users: selected.map(user)).foregroundStyle(.primary)
+            }
         }
+        .menuActionDismissBehavior(.disabled)
+        .tint(.primary)
+        .disabled(!isEnabled || candidates.isEmpty)
     }
 
     private func toggle(_ id: String, on: Bool) {
@@ -164,7 +151,7 @@ struct AssigneesRow: View {
     }
 }
 
-/// Tag pills with "+" to add one; long-press a tag to remove it.
+/// Tag chips (neutral grey) with "+" to add one; long-press a tag to remove it.
 struct EditableTags: View {
     let tags: [String]
     let isEnabled: Bool
@@ -174,9 +161,9 @@ struct EditableTags: View {
     @State private var newTag = ""
 
     var body: some View {
-        HStack(spacing: 8) {
+        FlowLayout(spacing: 6) {
             ForEach(tags, id: \.self) { tag in
-                TagChips(tags: [tag], size: .pill)
+                TagChips(tags: [tag], size: .neutral)
                     .contextMenu {
                         if isEnabled {
                             Button("Remove Tag", systemImage: "minus.circle", role: .destructive) {
@@ -191,13 +178,15 @@ struct EditableTags: View {
                     isAdding = true
                 } label: {
                     Image(systemName: "plus")
-                        .font(.subheadline.weight(.semibold))
+                        .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
-                        .frame(width: 34, height: 34)
-                        .background(Color(.secondarySystemGroupedBackground), in: .circle)
+                        .frame(width: 28, height: 28)
+                        .background(Color(.systemGray6), in: .circle)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Add Tag")
+            } else if tags.isEmpty {
+                Text("None").foregroundStyle(.secondary)
             }
         }
         .alert("Add Tag", isPresented: $isAdding) {
@@ -213,9 +202,9 @@ struct EditableTags: View {
     }
 }
 
-/// Checklist card: tap the circle to tick, edit text in place, "Add item"
-/// at the end, long-press to delete. Saves the whole list on each change.
-struct EditableChecklistCard: View {
+/// Checklist value: items (tap the circle to tick, edit text in place,
+/// long-press to delete) and "+ Add item". Saves the whole list per change.
+struct EditableChecklist: View {
     let items: [API.ChecklistEntry]
     let isEnabled: Bool
     let save: ([API.ChecklistEntry]) -> Void
@@ -224,40 +213,31 @@ struct EditableChecklistCard: View {
     @FocusState private var isAddingFocused: Bool
 
     var body: some View {
-        let done = items.count { $0.done }
-        DetailSection(title: "Checklist", trailing: items.isEmpty ? nil : "\(done) of \(items.count)") {
-            DetailCard {
-                if !items.isEmpty {
-                    ProgressView(value: Double(done), total: Double(items.count))
-                        .tint(TaskStatus.done.color)
-                        .padding(.top, 14)
-                        .padding(.bottom, 4)
-                }
-                ForEach(Array(items.enumerated()), id: \.offset) { index, item in
-                    if index > 0 { DetailDivider() }
-                    ChecklistItemRow(item: item, isEnabled: isEnabled) { change in
-                        var next = items
-                        switch change {
-                        case .toggle: next[index].done.toggle()
-                        case .rename(let text): next[index].text = text
-                        case .delete: next.remove(at: index)
-                        }
-                        save(next)
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(Array(items.enumerated()), id: \.offset) { index, item in
+                ChecklistItemRow(item: item, isEnabled: isEnabled) { change in
+                    var next = items
+                    switch change {
+                    case .toggle: next[index].done.toggle()
+                    case .rename(let text): next[index].text = text
+                    case .delete: next.remove(at: index)
                     }
+                    save(next)
                 }
-                if isEnabled {
-                    if !items.isEmpty { DetailDivider() }
-                    HStack(spacing: 12) {
-                        Image(systemName: "plus.circle.fill")
-                            .font(.title3)
-                            .foregroundStyle(.tint)
-                        TextField("Add item", text: $newItem)
-                            .focused($isAddingFocused)
-                            .submitLabel(.done)
-                            .onSubmit(add)
-                    }
-                    .padding(.vertical, 11)
+            }
+            if isEnabled {
+                HStack(spacing: 8) {
+                    Image(systemName: "plus")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 22)
+                    TextField("Add item", text: $newItem)
+                        .focused($isAddingFocused)
+                        .submitLabel(.done)
+                        .onSubmit(add)
                 }
+            } else if items.isEmpty {
+                Text("None").foregroundStyle(.secondary)
             }
         }
     }
@@ -282,11 +262,11 @@ private struct ChecklistItemRow: View {
     @FocusState private var isFocused: Bool
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
             Button { change(.toggle) } label: {
                 Image(systemName: item.done ? "checkmark.circle.fill" : "circle")
-                    .font(.title3)
                     .foregroundStyle(item.done ? TaskStatus.done.color : .secondary)
+                    .frame(width: 22)
             }
             .buttonStyle(.plain)
             .disabled(!isEnabled)
@@ -305,7 +285,6 @@ private struct ChecklistItemRow: View {
                     .foregroundStyle(item.done ? .secondary : .primary)
             }
         }
-        .padding(.vertical, 11)
         .contextMenu {
             if isEnabled {
                 Button("Delete", systemImage: "trash", role: .destructive) { change(.delete) }
@@ -326,48 +305,45 @@ private struct ChecklistItemRow: View {
     }
 }
 
-/// A day field row ("Due", "Planned"): compact date picker, ✕ to clear,
-/// "Add" when unset. `urgency` tints the read-only value like a due date.
-struct DateRow: View {
-    let label: LocalizedStringKey
+/// A day value ("Due", "Planned"): compact date picker and ✕ to clear;
+/// "Add" when unset. `urgency` tints the read-only due date by closeness.
+struct DateValue: View {
     let day: String?
     var urgency: (isClosed: Bool, enabled: Bool) = (false, false)
     let isEnabled: Bool
     let save: (FieldChange<String>) -> Void
 
     var body: some View {
-        DetailRow(label: label) {
-            if !isEnabled {
-                if day == nil {
-                    Text("None").foregroundStyle(.secondary)
-                } else if urgency.enabled {
-                    DueLabel(day: day, isClosed: urgency.isClosed)
-                } else if let date = Day.date(from: day) {
-                    Text(date, format: .dateTime.day().month(.abbreviated)).font(.mono(.body))
-                }
+        if !isEnabled {
+            if day == nil {
+                Text("None").foregroundStyle(.secondary)
+            } else if urgency.enabled {
+                DueLabel(day: day, isClosed: urgency.isClosed)
             } else if let date = Day.date(from: day) {
-                HStack(spacing: 6) {
-                    DatePicker(label, selection: Binding(
-                        get: { date },
-                        set: { save(.set(Day.string(from: $0))) }
-                    ), displayedComponents: .date)
-                    .labelsHidden()
-                    Button { save(.clear) } label: {
-                        Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Clear")
-                }
-            } else {
-                Button("Add") { save(.set(Day.string(from: .now))) }
-                    .foregroundStyle(.secondary) // neutral, not the accent
+                Text(date, format: .dateTime.day().month(.abbreviated))
             }
+        } else if let date = Day.date(from: day) {
+            HStack(spacing: 6) {
+                DatePicker("Date", selection: Binding(
+                    get: { date },
+                    set: { save(.set(Day.string(from: $0))) }
+                ), displayedComponents: .date)
+                .labelsHidden()
+                Button { save(.clear) } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Clear")
+            }
+        } else {
+            Button("Add") { save(.set(Day.string(from: .now))) }
+                .foregroundStyle(.secondary) // neutral, not the accent
         }
     }
 }
 
-/// "Estimate" row with common durations.
-struct EstimateRow: View {
+/// Estimate value with common durations.
+struct EstimateValue: View {
     let minutes: Int?
     let isEnabled: Bool
     let save: (FieldChange<Int>) -> Void
@@ -375,24 +351,65 @@ struct EstimateRow: View {
     private static let options = [30, 60, 120, 180, 240, 480, 960, 1440]
 
     var body: some View {
-        DetailRow(label: "Estimate") {
-            Menu {
-                Button("None") { save(.clear) }
-                ForEach(Self.options, id: \.self) { option in
-                    Button(Self.label(option)) { save(.set(option)) }
-                }
-            } label: {
-                Text(minutes.map(Self.label) ?? (isEnabled ? "Add" : "None"))
-                    .font(minutes == nil ? .body : .mono(.body))
-                    .foregroundStyle(minutes == nil ? .secondary : .primary)
+        Menu {
+            Button("None") { save(.clear) }
+            ForEach(Self.options, id: \.self) { option in
+                Button(Self.label(option)) { save(.set(option)) }
             }
-            // A Menu tints its label with the accent — keep it neutral.
-            .tint(.primary)
-            .disabled(!isEnabled)
+        } label: {
+            Text(minutes.map(Self.label) ?? (isEnabled ? "Add" : "None"))
+                .font(minutes == nil ? .body : .mono(.body))
+                .foregroundStyle(minutes == nil ? .secondary : .primary)
         }
+        // A Menu tints its label with the accent — keep it neutral.
+        .tint(.primary)
+        .disabled(!isEnabled)
     }
 
     private static func label(_ minutes: Int) -> String {
         Duration.seconds(minutes * 60).formatted(.units(allowed: [.hours, .minutes], width: .narrow))
+    }
+}
+
+/// Wraps its children onto new lines (tags).
+struct FlowLayout: Layout {
+    var spacing: CGFloat = 6
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let rows = arrange(subviews, width: proposal.width ?? .infinity)
+        let height = rows.reduce(0) { $0 + $1.height } + spacing * CGFloat(max(rows.count - 1, 0))
+        let width = rows.map(\.width).max() ?? 0
+        return CGSize(width: width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for row in arrange(subviews, width: bounds.width) {
+            var x = bounds.minX
+            for index in row.indices {
+                let size = subviews[index].sizeThatFits(.unspecified)
+                subviews[index].place(at: CGPoint(x: x, y: y + (row.height - size.height) / 2), proposal: .unspecified)
+                x += size.width + spacing
+            }
+            y += row.height + spacing
+        }
+    }
+
+    private struct Row { var indices: [Int] = []; var width: CGFloat = 0; var height: CGFloat = 0 }
+
+    private func arrange(_ subviews: Subviews, width: CGFloat) -> [Row] {
+        var rows: [Row] = [Row()]
+        for index in subviews.indices {
+            let size = subviews[index].sizeThatFits(.unspecified)
+            let extra = rows[rows.count - 1].indices.isEmpty ? size.width : size.width + spacing
+            if rows[rows.count - 1].width + extra > width, !rows[rows.count - 1].indices.isEmpty {
+                rows.append(Row())
+            }
+            let isFirst = rows[rows.count - 1].indices.isEmpty
+            rows[rows.count - 1].indices.append(index)
+            rows[rows.count - 1].width += isFirst ? size.width : size.width + spacing
+            rows[rows.count - 1].height = max(rows[rows.count - 1].height, size.height)
+        }
+        return rows
     }
 }

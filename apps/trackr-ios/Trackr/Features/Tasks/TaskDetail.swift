@@ -1,8 +1,8 @@
 import SwiftUI
 import TrackrKit
 
-/// A task's properties, description, checklist and comments — same layout
-/// as the ticket detail.
+/// A task's properties, description and comments — same calm layout as the
+/// ticket detail.
 struct TaskDetail: View {
     let taskID: API.Task.ID
 
@@ -23,38 +23,16 @@ struct TaskDetail: View {
                 DetailScroll {
                     header(task)
                     properties(task)
+                    Divider()
                     if canEdit || !(task.description ?? "").isEmpty {
-                        EditableDescription(text: task.description ?? "", isEnabled: canEdit) { text in
-                            edit(TaskPatch(description: text)) { $0.description = text }
-                        }
-                    }
-                    if canEdit || !(task.checklist ?? []).isEmpty {
-                        EditableChecklistCard(items: task.checklist ?? [], isEnabled: canEdit) { items in
-                            edit(TaskPatch(checklist: items)) { $0.checklist = items }
-                        }
-                    }
-                    if let ticket = task.sourceTicket {
-                        DetailSection(title: "Linked ticket") {
-                            DetailCard {
-                                HStack(spacing: 8) {
-                                    Image(systemName: "lifepreserver").foregroundStyle(.secondary)
-                                    Text(ticket.displayId).font(.mono(.footnote)).foregroundStyle(.secondary)
-                                }
-                                .padding(.vertical, 13)
+                        VStack(alignment: .leading, spacing: 10) {
+                            DetailSectionHeader(title: "Description")
+                            EditableDescription(text: task.description ?? "", isEnabled: canEdit) { text in
+                                edit(TaskPatch(description: text)) { $0.description = text }
                             }
                         }
                     }
-                    if let comments = task.comments, !comments.isEmpty {
-                        DetailSection(title: "Comments", trailing: "\(comments.count)") {
-                            VStack(spacing: 10) {
-                                ForEach(Array(comments.enumerated()), id: \.offset) { _, comment in
-                                    MessageCard(author: user(comment.user),
-                                                timestamp: comment.createdAt ?? comment.date,
-                                                text: comment.text)
-                                }
-                            }
-                        }
-                    }
+                    comments(task)
                     Color.clear.frame(height: 1).id(Self.bottomID)
                 }
                 .composerBar(isShown: extras?.canComment == true) {
@@ -75,76 +53,101 @@ struct TaskDetail: View {
 
     // MARK: - Sections
 
+    /// "SIWEB-52 · Bug", title, status and priority pills.
     private func header(_ task: API.Task) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            DetailHeader {
-                Menu {
+        VStack(alignment: .leading, spacing: 12) {
+            DetailKicker(key: task.key) {
+                Menu(task.taskType.label) {
                     ForEach(TaskType.allCases) { type in
                         Button(type.label, systemImage: type.systemImage) {
                             edit(TaskPatch(type: type)) { $0.type = type.rawValue }
                         }
                     }
-                } label: {
-                    KindLabel(text: task.taskType.label, systemImage: task.taskType.systemImage,
-                              color: task.taskType.color, showsChevron: canEdit)
                 }
                 .disabled(!canEdit)
-            } title: {
-                EditableTitle(text: task.title, isEnabled: canEdit) { title in
-                    edit(TaskPatch(title: title)) { $0.title = title }
+            }
+            EditableTitle(text: task.title, isEnabled: canEdit) { title in
+                edit(TaskPatch(title: title)) { $0.title = title }
+            }
+            HStack(spacing: 8) {
+                MenuPill(options: TaskStatus.allCases, current: task.taskStatus, label: \.label,
+                         isEnabled: canEdit) { StatusDot(color: $0.color) } select: { status in
+                    edit(TaskPatch(status: status)) { $0.status = status.rawValue }
+                }
+                MenuPill(options: TaskPriority.allCases, current: task.taskPriority, label: \.label,
+                         isEnabled: canEdit) { PriorityBars(priority: $0) } select: { priority in
+                    edit(TaskPatch(priority: priority)) { $0.priority = priority.rawValue }
                 }
             }
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    MenuPill(options: TaskStatus.allCases, current: task.taskStatus, label: \.label,
-                             isEnabled: canEdit) { StatusDot(color: $0.color) } select: { status in
-                        edit(TaskPatch(status: status)) { $0.status = status.rawValue }
-                    }
-                    MenuPill(options: TaskPriority.allCases, current: task.taskPriority, label: \.label,
-                             isEnabled: canEdit) { PriorityBars(priority: $0) } select: { priority in
-                        edit(TaskPatch(priority: priority)) { $0.priority = priority.rawValue }
-                    }
-                    EditableTags(tags: task.tags ?? [], isEnabled: canEdit) { tags in
-                        edit(TaskPatch(tags: tags)) { $0.tags = tags }
-                    }
-                }
-            }
-            .scrollClipDisabled()
+            .padding(.top, 4)
         }
     }
 
+    /// Project, dates, estimate, assignees, source ticket, tags, checklist.
     private func properties(_ task: API.Task) -> some View {
-        DetailCard {
-            DetailRow(label: "Project") {
+        VStack(alignment: .leading, spacing: 0) {
+            PropertyRow(label: "Project") {
                 HStack(spacing: 8) {
                     ProjectIcon(key: task.project)
                     Text(workspace.projects.project(key: task.project)?.name ?? task.project)
                 }
+                .lineLimit(1)
             }
-            DetailDivider()
-            DateRow(label: "Due", day: task.due, urgency: (task.taskStatus.isClosed, true),
-                    isEnabled: canEdit) { change in
-                edit(TaskPatch(due: change)) {
-                    if case .set(let day) = change { $0.due = day } else { $0.due = nil }
+            PropertyRow(label: "Due", alignment: .center) {
+                DateValue(day: task.due, urgency: (task.taskStatus.isClosed, true), isEnabled: canEdit) { change in
+                    edit(TaskPatch(due: change)) {
+                        if case .set(let day) = change { $0.due = day } else { $0.due = nil }
+                    }
                 }
             }
-            DetailDivider()
             // Plans the task into *my* week — needs only read access.
-            DateRow(label: "Planned", day: task.plannedFor, isEnabled: extras != nil) { change in
-                edit(TaskPatch(plannedFor: change)) {
-                    if case .set(let day) = change { $0.plannedFor = day } else { $0.plannedFor = nil }
+            PropertyRow(label: "Planned", alignment: .center) {
+                DateValue(day: task.plannedFor, isEnabled: extras != nil) { change in
+                    edit(TaskPatch(plannedFor: change)) {
+                        if case .set(let day) = change { $0.plannedFor = day } else { $0.plannedFor = nil }
+                    }
                 }
             }
-            DetailDivider()
-            EstimateRow(minutes: task.estimate, isEnabled: canEdit) { change in
-                edit(TaskPatch(estimate: change)) {
-                    if case .set(let minutes) = change { $0.estimate = minutes } else { $0.estimate = nil }
+            PropertyRow(label: "Estimate", alignment: .center) {
+                EstimateValue(minutes: task.estimate, isEnabled: canEdit) { change in
+                    edit(TaskPatch(estimate: change)) {
+                        if case .set(let minutes) = change { $0.estimate = minutes } else { $0.estimate = nil }
+                    }
                 }
             }
-            DetailDivider()
-            AssigneesRow(selected: task.assignees ?? [], candidates: extras?.assignableUsers ?? [],
-                         user: user, isEnabled: canEdit) { ids in
-                edit(TaskPatch(assigneeIds: ids)) { $0.assignees = ids }
+            PropertyRow(label: (task.assignees?.count ?? 0) > 1 ? "Assignees" : "Assignee") {
+                AssigneesMenu(selected: task.assignees ?? [], candidates: extras?.assignableUsers ?? [],
+                              user: user, isEnabled: canEdit) { ids in
+                    edit(TaskPatch(assigneeIds: ids)) { $0.assignees = ids }
+                }
+            }
+            if let ticket = task.sourceTicket {
+                PropertyRow(label: "Ticket") {
+                    Text(ticket.displayId).font(.mono(.footnote)).foregroundStyle(.secondary)
+                }
+            }
+            PropertyRow(label: "Tags", alignment: .center) {
+                EditableTags(tags: task.tags ?? [], isEnabled: canEdit) { tags in
+                    edit(TaskPatch(tags: tags)) { $0.tags = tags }
+                }
+            }
+            PropertyRow(label: "Checklist") {
+                EditableChecklist(items: task.checklist ?? [], isEnabled: canEdit) { items in
+                    edit(TaskPatch(checklist: items)) { $0.checklist = items }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func comments(_ task: API.Task) -> some View {
+        if let comments = task.comments, !comments.isEmpty {
+            VStack(alignment: .leading, spacing: 20) {
+                DetailSectionHeader(title: "Comments", trailing: "\(comments.count)")
+                ForEach(Array(comments.enumerated()), id: \.offset) { _, comment in
+                    MessageRow(author: user(comment.user), timestamp: comment.createdAt ?? comment.date,
+                               text: comment.text)
+                }
             }
         }
     }

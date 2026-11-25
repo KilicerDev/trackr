@@ -60,19 +60,15 @@ struct MessageComposer: View {
             .background(Color.accentColor.opacity(internalOn ? 0.16 : 0), in: .capsule)
             .padding(4)
         }
-        // White like the cards. It floats over the conversation with no bar
-        // behind it, so a hairline and a soft shadow keep it apart from a
-        // white message card scrolling underneath.
-        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 24))
-        .overlay { RoundedRectangle(cornerRadius: 24).strokeBorder(.separator, lineWidth: 0.5) }
-        .shadow(color: .black.opacity(0.08), radius: 10, y: 3)
+        // Light grey field on the white bar.
+        .background(Color(.systemGray6), in: .rect(cornerRadius: 24))
     }
 }
 
 extension View {
     /// Pins a composer to the bottom of a detail panel: native bottom bar
-    /// without its edge fade (the field floats over the content), kept
-    /// above the iPad's floating tab bar where it reaches into the panel.
+    /// (no edge fade) with a white background and a hairline, kept above
+    /// the iPad's floating tab bar where it reaches into the panel.
     func composerBar<Composer: View>(isShown: Bool, @ViewBuilder composer: () -> Composer) -> some View {
         modifier(ComposerBar(isShown: isShown, composer: composer()))
     }
@@ -89,8 +85,12 @@ private struct ComposerBar<Composer: View>: ViewModifier {
                 if isShown {
                     composer
                         .padding(.horizontal)
-                        .padding(.top, 8)
-                        .padding(.bottom, 8 + tabBarInset)
+                        .padding(.top, 10)
+                        .padding(.bottom, 10 + tabBarInset)
+                        // A white bar with a hairline: the conversation ends
+                        // under it instead of showing through.
+                        .background(Color(.systemBackground))
+                        .overlay(alignment: .top) { Divider() }
                 }
             }
             .scrollEdgeEffectHidden(true, for: .bottom)

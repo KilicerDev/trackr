@@ -1,81 +1,144 @@
 //
-//  Building blocks for an item's detail panel (task, ticket, …): a plain
-//  header, pill menus for the main properties, bold section titles over
-//  white cards. The panel itself keeps the inspector's material (iPad) or
-//  the sheet's grey (iPhone, set by InspectorStack).
+//  Building blocks for an item's detail panel (task, ticket) — the "calm"
+//  layout: a white panel, no cards. Kicker ("KEY · Kind"), title, property
+//  pills, a property list (grey label column, value next to it), a hairline,
+//  then the sections (description, conversation/comments).
+//
+//  DetailCard / DetailRow are the card style used by the task form.
 //
 
 import SwiftUI
 import TrackrKit
 
-/// Scrolling column of detail sections.
+/// Scrolling column of the panel.
 struct DetailScroll<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: 18) {
                 content()
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 8)
+            .padding(.horizontal, 20)
+            .padding(.top, 4)
             .padding(.bottom, 24)
         }
     }
 }
 
-/// Kind line (e.g. "Bug", "Technical Issue") over the large title.
-struct DetailHeader<Kind: View, Title: View>: View {
+/// "SIWEB-9 · Technical Issue" above the title: key in mono, then the kind
+/// (a menu when editable). Neutral grey.
+struct DetailKicker<Kind: View>: View {
+    let key: String
     @ViewBuilder let kind: () -> Kind
-    @ViewBuilder let title: () -> Title
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        HStack(spacing: 6) {
+            Text(key).font(.mono(.footnote))
+            Text("·")
             kind()
-            title()
         }
+        .font(.subheadline)
+        .foregroundStyle(.secondary)
+        .tint(.secondary)
     }
 }
 
-/// Icon + label in the kind's color, for DetailHeader.
-struct KindLabel: View {
-    let text: String
-    let systemImage: String
-    let color: Color
-    var showsChevron = false
-
-    var body: some View {
-        HStack(spacing: 4) {
-            Label(text, systemImage: systemImage)
-            if showsChevron {
-                Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
-            }
-        }
-        .font(.subheadline.weight(.medium))
-        .foregroundStyle(color)
-    }
-}
-
-/// Bold title with an optional trailing note (a count, "2 of 3"), then
-/// the content — usually a DetailCard.
-struct DetailSection<Content: View>: View {
+/// Section heading: bold title, optional trailing note (a count).
+struct DetailSectionHeader: View {
     let title: LocalizedStringKey
     var trailing: String?
-    @ViewBuilder let content: () -> Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text(title).font(.subheadline.weight(.semibold))
-                Spacer()
-                if let trailing {
-                    Text(trailing).font(.subheadline).foregroundStyle(.secondary)
-                }
+        HStack {
+            Text(title).font(.headline)
+            Spacer()
+            if let trailing {
+                Text(trailing).font(.subheadline).foregroundStyle(.secondary)
             }
-            content()
         }
     }
 }
+
+/// "Label   value" row of the property list: a fixed grey label column,
+/// the value starting right after it.
+struct PropertyRow<Value: View>: View {
+    let label: LocalizedStringKey
+    /// `.center` for values that are controls, not text (tag chips, date
+    /// pickers): they have no text baseline to line the label up with.
+    var alignment: VerticalAlignment = .firstTextBaseline
+    @ViewBuilder let value: () -> Value
+
+    static var labelWidth: CGFloat { 96 }
+
+    var body: some View {
+        HStack(alignment: alignment, spacing: 12) {
+            Text(label)
+                .foregroundStyle(.secondary)
+                .frame(width: Self.labelWidth, alignment: .leading)
+            value()
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.vertical, 9)
+    }
+}
+
+/// Capsule menu for a main property (status, priority): its marker, the
+/// current value and a chevron. Light grey on the white panel.
+struct MenuPill<Value: Identifiable & Equatable, Marker: View>: View {
+    let options: [Value]
+    let current: Value
+    let label: (Value) -> String
+    var isEnabled = true
+    @ViewBuilder let marker: (Value) -> Marker
+    let select: (Value) -> Void
+
+    var body: some View {
+        Menu {
+            ForEach(options) { option in
+                Button { select(option) } label: {
+                    if option == current {
+                        Label(label(option), systemImage: "checkmark")
+                    } else {
+                        Text(label(option))
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 7) {
+                marker(current)
+                Text(label(current)).font(.subheadline.weight(.medium))
+                if isEnabled {
+                    Image(systemName: "chevron.down")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .foregroundStyle(.primary)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .background(Color(.systemGray6), in: .capsule)
+        }
+        // A Menu tints its label with the accent; the pill is plain text.
+        .tint(.primary)
+        .disabled(!isEnabled)
+    }
+}
+
+/// Avatars plus the names, e.g. for assignees.
+struct PeopleLine: View {
+    let users: [API.DisplayUser?]
+
+    var body: some View {
+        HStack(spacing: 8) {
+            AvatarStack(users: users, size: 24)
+            Text(users.map { $0?.name ?? "Unknown" }.joined(separator: ", "))
+                .lineLimit(1)
+        }
+    }
+}
+
+// MARK: - Card style (task form)
 
 /// White rounded card; rows inside are separated with `DetailDivider`.
 struct DetailCard<Content: View>: View {
@@ -108,59 +171,5 @@ struct DetailRow<Value: View>: View {
                 .lineLimit(1)
         }
         .padding(.vertical, 13)
-    }
-}
-
-/// Capsule menu for a main property (status, priority): its marker, the
-/// current value and a chevron; the menu lists all values.
-struct MenuPill<Value: Identifiable & Equatable, Marker: View>: View {
-    let options: [Value]
-    let current: Value
-    let label: (Value) -> String
-    var isEnabled = true
-    @ViewBuilder let marker: (Value) -> Marker
-    let select: (Value) -> Void
-
-    var body: some View {
-        Menu {
-            ForEach(options) { option in
-                Button { select(option) } label: {
-                    if option == current {
-                        Label(label(option), systemImage: "checkmark")
-                    } else {
-                        Text(label(option))
-                    }
-                }
-            }
-        } label: {
-            HStack(spacing: 6) {
-                marker(current)
-                Text(label(current)).font(.subheadline.weight(.medium))
-                if isEnabled {
-                    Image(systemName: "chevron.down")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .foregroundStyle(.primary)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 7)
-            .background(Color(.secondarySystemGroupedBackground), in: .capsule)
-        }
-        // A Menu tints its label with the accent; the pill reads as plain text.
-        .tint(.primary)
-        .disabled(!isEnabled)
-    }
-}
-
-/// Avatars plus the names, e.g. for assignees.
-struct PeopleLine: View {
-    let users: [API.DisplayUser?]
-
-    var body: some View {
-        HStack(spacing: 8) {
-            AvatarStack(users: users, size: 22)
-            Text(users.map { $0?.name ?? "Unknown" }.joined(separator: ", "))
-        }
     }
 }

@@ -30,15 +30,7 @@ struct TicketDetail: View {
                 DetailScroll {
                     header(ticket)
                     properties(ticket)
-                    // Open to every participant, not only agents.
-                    if extras != nil || !(ticket.checklist ?? []).isEmpty {
-                        EditableChecklistCard(items: ticket.checklist ?? [], isEnabled: extras != nil) { items in
-                            edit { try await store.setChecklist(items, for: ticketID) }
-                        }
-                    }
-                    if let linked = extras?.linkedTasks, !linked.isEmpty {
-                        linkedTasks(linked)
-                    }
+                    Divider()
                     conversation(ticket)
                 }
                 .composerBar(isShown: extras?.canComment == true) { composer(proxy: proxy) }
@@ -63,123 +55,121 @@ struct TicketDetail: View {
 
     // MARK: - Sections
 
+    /// "SIWEB-9 · Technical Issue", title, status and priority pills.
     private func header(_ ticket: API.Ticket) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            DetailHeader {
-                Menu {
+        VStack(alignment: .leading, spacing: 12) {
+            DetailKicker(key: ticket.key) {
+                Menu(ticket.ticketCategory.label) {
                     ForEach(TicketCategory.allCases) { category in
                         Button(category.label) { edit { try await store.setCategory(category, for: ticketID) } }
                     }
-                } label: {
-                    KindLabel(text: ticket.ticketCategory.label, systemImage: "tag",
-                              color: ticket.ticketCategory.color, showsChevron: canEdit)
                 }
                 .disabled(!canEdit)
-            } title: {
-                EditableTitle(text: ticket.subject, isEnabled: canEdit) { subject in
-                    edit { try await store.edit(ticketID, TicketPatch(subject: subject)) { $0.subject = subject } }
+            }
+            EditableTitle(text: ticket.subject, isEnabled: canEdit) { subject in
+                edit { try await store.edit(ticketID, TicketPatch(subject: subject)) { $0.subject = subject } }
+            }
+            HStack(spacing: 8) {
+                MenuPill(options: TicketStatus.allCases, current: ticket.ticketStatus, label: \.label,
+                         isEnabled: canEdit) { StatusDot(color: $0.color) } select: { status in
+                    edit { try await store.setStatus(status, for: ticketID) }
+                }
+                MenuPill(options: TaskPriority.ticketCases, current: ticket.ticketPriority, label: \.label,
+                         isEnabled: canEdit) { PriorityBars(priority: $0) } select: { priority in
+                    edit { try await store.setPriority(priority, for: ticketID) }
                 }
             }
-
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    MenuPill(options: TicketStatus.allCases, current: ticket.ticketStatus, label: \.label,
-                             isEnabled: canEdit) { StatusDot(color: $0.color) } select: { status in
-                        edit { try await store.setStatus(status, for: ticketID) }
-                    }
-                    MenuPill(options: TaskPriority.ticketCases, current: ticket.ticketPriority, label: \.label,
-                             isEnabled: canEdit) { PriorityBars(priority: $0) } select: { priority in
-                        edit { try await store.setPriority(priority, for: ticketID) }
-                    }
-                    EditableTags(tags: ticket.tags ?? [], isEnabled: canEdit) { tags in
-                        edit { try await store.edit(ticketID, TicketPatch(tags: tags)) { $0.tags = tags } }
-                    }
-                }
-            }
-            .scrollClipDisabled()
+            .padding(.top, 4)
         }
     }
 
+    /// Customer, assignees, linked tasks, tags, checklist.
     private func properties(_ ticket: API.Ticket) -> some View {
-        DetailCard {
-            DetailRow(label: "Organization") {
-                HStack(spacing: 6) {
-                    Text(ticket.orgName ?? "")
-                    StatusDot(color: Color(css: ticket.orgColor))
-                }
-            }
+        VStack(alignment: .leading, spacing: 0) {
             if let customer = ticket.customerId {
-                DetailDivider()
-                DetailRow(label: "Customer") {
+                PropertyRow(label: "Customer") {
                     HStack(spacing: 8) {
-                        AvatarView(user: user(customer), size: 22)
-                        Text(user(customer)?.name ?? "Unknown")
+                        AvatarView(user: user(customer), size: 24)
+                        Text(user(customer)?.name ?? "Unknown").layoutPriority(1)
+                        if let org = ticket.orgName {
+                            Text(org).foregroundStyle(.secondary)
+                        }
+                    }
+                    .lineLimit(1)
+                }
+            }
+            PropertyRow(label: (ticket.assignees?.count ?? 0) > 1 ? "Assignees" : "Assignee") {
+                AssigneesMenu(selected: ticket.assignees ?? [], candidates: extras?.assignableUsers ?? [],
+                              user: user, isEnabled: canEdit) { ids in
+                    edit { try await store.edit(ticketID, TicketPatch(assigneeIds: ids)) { $0.assignees = ids } }
+                }
+            }
+            if let linked = extras?.linkedTasks, !linked.isEmpty {
+                PropertyRow(label: linked.count == 1 ? "Task" : "Tasks") {
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(linked) { task in
+                            HStack(spacing: 8) {
+                                StatusDot(color: (TaskStatus(rawValue: task.status) ?? .todo).color)
+                                Text(task.displayId).font(.mono(.footnote)).foregroundStyle(.secondary)
+                                Text(task.title)
+                            }
+                            .lineLimit(1)
+                        }
                     }
                 }
             }
-            DetailDivider()
-            AssigneesRow(selected: ticket.assignees ?? [], candidates: extras?.assignableUsers ?? [],
-                         user: user, isEnabled: canEdit) { ids in
-                edit { try await store.edit(ticketID, TicketPatch(assigneeIds: ids)) { $0.assignees = ids } }
+            PropertyRow(label: "Tags", alignment: .center) {
+                EditableTags(tags: ticket.tags ?? [], isEnabled: canEdit) { tags in
+                    edit { try await store.edit(ticketID, TicketPatch(tags: tags)) { $0.tags = tags } }
+                }
             }
-        }
-    }
-
-    private func linkedTasks(_ tasks: [API.LinkedTask]) -> some View {
-        DetailSection(title: tasks.count == 1 ? "Linked task" : "Linked tasks") {
-            DetailCard {
-                ForEach(Array(tasks.enumerated()), id: \.element.id) { index, task in
-                    if index > 0 { DetailDivider() }
-                    HStack(spacing: 8) {
-                        StatusDot(color: (TaskStatus(rawValue: task.status) ?? .todo).color)
-                        Text(task.displayId).font(.mono(.footnote)).foregroundStyle(.secondary)
-                        Text(task.title).lineLimit(1)
-                    }
-                    .padding(.vertical, 13)
+            // Open to every participant, not only agents.
+            PropertyRow(label: "Checklist") {
+                EditableChecklist(items: ticket.checklist ?? [], isEnabled: extras != nil) { items in
+                    edit { try await store.setChecklist(items, for: ticketID) }
                 }
             }
         }
     }
 
     private func conversation(_ ticket: API.Ticket) -> some View {
-        DetailSection(title: "Conversation", trailing: ticket.messageCount.map(String.init)) {
-            VStack(spacing: 10) {
-                if let description = ticket.description, !description.isEmpty {
-                    // The ticket's description opens the conversation; agents
-                    // edit it from its long-press menu.
-                    MessageCard(author: ticket.customerId.flatMap(user), badge: "Customer",
-                                timestamp: ticket.createdAt, text: description)
-                        .contextMenu {
-                            if canEdit {
-                                Button("Edit Description", systemImage: "pencil") { isEditingDescription = true }
-                            }
-                        }
-                        .sheet(isPresented: $isEditingDescription) {
-                            TextEditSheet(title: "Description", text: description) { text in
-                                edit { try await store.edit(ticketID, TicketPatch(description: text)) { $0.description = text } }
-                            }
-                        }
-                }
-                if let messages = extras?.messages {
-                    ForEach(ConversationItem.group(messages)) { item in
-                        switch item {
-                        case .message(let message):
-                            MessageCard(
-                                author: message.authorId.flatMap(user),
-                                badge: message.authorId == ticket.customerId ? "Customer" : nil,
-                                timestamp: message.createdAt,
-                                text: message.body,
-                                isInternal: message.isInternalNote
-                            )
-                        case .events(let events):
-                            SystemEventsRow(events: events, user: user)
+        VStack(alignment: .leading, spacing: 20) {
+            DetailSectionHeader(title: "Conversation", trailing: ticket.messageCount.map(String.init))
+            if let description = ticket.description, !description.isEmpty {
+                // The ticket's description opens the conversation; agents
+                // edit it from its long-press menu.
+                MessageRow(author: ticket.customerId.flatMap(user), role: "Customer",
+                           timestamp: ticket.createdAt, text: description)
+                    .contextMenu {
+                        if canEdit {
+                            Button("Edit Description", systemImage: "pencil") { isEditingDescription = true }
                         }
                     }
-                } else {
-                    ProgressView().frame(maxWidth: .infinity).padding()
-                }
-                Color.clear.frame(height: 1).id(Self.bottomID)
+                    .sheet(isPresented: $isEditingDescription) {
+                        TextEditSheet(title: "Description", text: description) { text in
+                            edit { try await store.edit(ticketID, TicketPatch(description: text)) { $0.description = text } }
+                        }
+                    }
             }
+            if let messages = extras?.messages {
+                ForEach(ConversationItem.group(messages)) { item in
+                    switch item {
+                    case .message(let message):
+                        MessageRow(
+                            author: message.authorId.flatMap(user),
+                            role: message.authorId == ticket.customerId ? "Customer" : nil,
+                            timestamp: message.createdAt,
+                            text: message.body,
+                            isInternal: message.isInternalNote
+                        )
+                    case .events(let events):
+                        SystemEventsRow(events: events, user: user)
+                    }
+                }
+            } else {
+                ProgressView().frame(maxWidth: .infinity).padding()
+            }
+            Color.clear.frame(height: 1).id(Self.bottomID)
         }
     }
 
@@ -278,7 +268,7 @@ private struct SystemEventsRow: View {
                 HStack(spacing: 6) {
                     Image(systemName: "arrow.triangle.2.circlepath")
                     Text(summary).lineLimit(2).multilineTextAlignment(.leading)
-                    RelativeTime(timestamp: events.last?.createdAt)
+                    RelativeTime(timestamp: events.last?.createdAt, style: .compact)
                     Image(systemName: "chevron.down")
                         .font(.caption2.weight(.semibold))
                         .rotationEffect(.degrees(isExpanded ? 180 : 0))
@@ -295,7 +285,7 @@ private struct SystemEventsRow: View {
                     HStack(spacing: 6) {
                         Text(detail(event))
                         Spacer()
-                        RelativeTime(timestamp: event.createdAt)
+                        RelativeTime(timestamp: event.createdAt, style: .compact)
                     }
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -303,8 +293,7 @@ private struct SystemEventsRow: View {
                 }
             }
         }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 4)
+        .padding(.vertical, 2)
     }
 
     private var summary: String {

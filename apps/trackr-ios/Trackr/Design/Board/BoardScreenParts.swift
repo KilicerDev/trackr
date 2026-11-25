@@ -143,8 +143,8 @@ struct InspectorStack<Content: View, Detail: View>: View {
     private func panel(_ id: String) -> some View {
         detail(id)
             .id(id)
-            // Own grey instead of the inspector's material/the sheet's white.
-            .background(Color.panelBackground.ignoresSafeArea())
+            // The calm detail layout: one white panel (no tinted material).
+            .background(Color(.systemBackground).ignoresSafeArea())
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Close", systemImage: "xmark") { selection = nil }
