@@ -14,13 +14,18 @@ Trackr/                    the app — UI only
   Shell/                   adaptive navigation: AppSection (single list of
                            destinations), AppShell, ListDetailSplit,
                            SectionPlaceholder
-  Features/<Name>/         one folder per feature (SignIn, Settings, …)
+  Features/<Name>/         one folder per feature (SignIn, Settings, Tasks, …)
+  Design/                  trackr details on top of native iOS: taxonomy
+                           colors, mono font, StatusDot, PriorityBars,
+                           AvatarView, DueLabel, MarkdownText, errorAlert
   Resources/               assets, Info.plist
 Packages/TrackrKit/        everything that isn't UI — builds/tests without a simulator
   Networking/              APIClient (bearer auth, token rotation), APIError
   API/                     one file per domain: `API.*` shapes + endpoints
+  Taxonomy/                web taxonomy mirror (status/priority/type), due dates
   Session/                 AuthSession, accounts, Keychain, server address
-  Workspace/               per-server state (client, /me) — domain stores go here
+  Workspace/               per-server state: Workspace, one store per domain
+                           (TaskStore), list queries (TaskQuery), LoadState
 ```
 
 Rules of thumb:
@@ -32,9 +37,26 @@ Rules of thumb:
   `SectionScreen` (AppShell.swift). Navigation entries live only in
   `AppSection`. List/detail screens wrap themselves in `ListDetailSplit`,
   not a raw `NavigationSplitView` (it avoids a second sidebar toggle on iPad).
+- **New section** → copy the Tasks shape (reference feature):
+  `TrackrKit`: `API/<Domain>.swift` + `Workspace/<Domain>Store.swift`
+  (load, optimistic edits) + a query type for filter/grouping (tested);
+  app: `<Name>Screen` (selection + `ListDetailSplit`), `<Name>List`,
+  `<Name>Row`, `<Name>Detail`.
+- **Look:** native iOS controls and system colors. trackr-specific are only
+  the accent, the web taxonomy colors and mono for keys/dates/counts — use
+  the `Design/` pieces instead of re-styling per screen.
 - **New endpoint** → `TrackrKit/API/<Domain>.swift` (shapes + `APIClient`
   extension side by side). Map to UI models in the app, not in the DTOs.
 - Swift 6 language mode; the app target defaults to `@MainActor`.
+
+## Local server
+
+Use `skali dev` from the repo root (it runs web + worker against a local
+cluster at `https://trackr.localhost`). Fresh database:
+`skali dev run migrate` and `skali dev run seed-all` (demo users, password
+`demo12345`, e.g. `max.muster@trackr.dev`). Simulators need the dev CA once:
+`xcrun simctl keychain <udid> add-root-cert ~/.local/state/skali/dev/skali-dev/ca.crt`.
+Then sign in with `trackr.localhost`.
 
 ## Tests
 

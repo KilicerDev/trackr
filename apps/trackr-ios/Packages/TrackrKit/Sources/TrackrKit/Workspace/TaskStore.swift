@@ -1,0 +1,73 @@
+//
+//  The workspace's tasks: the list for the current scope plus edits.
+//  Template for every domain store (tickets, projects, …):
+//    • one store per domain, owned by Workspace
+//    • `load()` replaces the list; failures keep the last good data
+//    • edits are optimistic and roll back if the server refuses
+//
+
+import Foundation
+import Observation
+
+@Observable @MainActor
+public final class TaskStore {
+    public private(set) var tasks: [API.Task] = []
+    /// Display directory for assignee ids in `tasks`.
+    public private(set) var users: [String: API.DisplayUser] = [:]
+    public private(set) var state: LoadState = .idle
+    public private(set) var scope: TaskScope = .mine
+
+    private let client: APIClient
+
+    init(client: APIClient) {
+        self.client = client
+    }
+
+    public func task(id: String) -> API.Task? {
+        tasks.first { $0.id == id }
+    }
+
+    // MARK: - Loading
+
+    public func load(scope: TaskScope? = nil) async {
+        if let scope { self.scope = scope }
+        state = .loading
+        do {
+            let list = try await client.tasks(scope: self.scope)
+            tasks = list.tasks
+            users = list.users
+            state = .loaded
+        } catch {
+            state = .failed(error.localizedDescription)
+        }
+    }
+
+    /// Detail extras (permissions, full author directory). Not cached —
+    /// the list already carries the task itself.
+    public func detail(id: String) async throws -> API.TaskDetail {
+        try await client.task(id: id)
+    }
+
+    // MARK: - Edits
+
+    public func setStatus(_ status: TaskStatus, for id: String) async throws {
+        try await update(id, TaskPatch(status: status)) { $0.status = status.rawValue }
+    }
+
+    public func setPriority(_ priority: TaskPriority, for id: String) async throws {
+        try await update(id, TaskPatch(priority: priority)) { $0.priority = priority.rawValue }
+    }
+
+    private func update(_ id: String, _ patch: TaskPatch, apply: (inout API.Task) -> Void) async throws {
+        guard let index = tasks.firstIndex(where: { $0.id == id }) else { return }
+        let previous = tasks[index]
+        apply(&tasks[index])
+        do {
+            try await client.updateTask(id: id, patch)
+        } catch {
+            // The list may have reloaded meanwhile — roll back by id.
+            if let index = tasks.firstIndex(where: { $0.id == id }) { tasks[index] = previous }
+            throw error
+        }
+    }
+}

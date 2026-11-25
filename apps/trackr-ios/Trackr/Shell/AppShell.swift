@@ -62,6 +62,8 @@ private struct SectionScreen: View {
 
     var body: some View {
         switch section {
+        case .tasks:
+            TasksScreen()
         case .settings:
             SettingsView()
         default:

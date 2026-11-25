@@ -14,6 +14,8 @@ struct ListDetailSplit<List: View, Detail: View>: View {
         NavigationSplitView(columnVisibility: .constant(.all)) {
             list
                 .toolbar(removing: .sidebarToggle)
+                // Wider than the 320pt default so rows keep one meta line.
+                .navigationSplitViewColumnWidth(min: 340, ideal: 400, max: 480)
         } detail: {
             detail
         }

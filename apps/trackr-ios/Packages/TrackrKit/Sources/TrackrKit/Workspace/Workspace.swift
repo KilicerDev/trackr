@@ -11,6 +11,7 @@ import Observation
 @Observable @MainActor
 public final class Workspace: Identifiable {
     public let client: APIClient
+    public let tasks: TaskStore
     public private(set) var me: API.Me?
     public private(set) var loadError: String?
 
@@ -19,6 +20,7 @@ public final class Workspace: Identifiable {
 
     public init(client: APIClient) {
         self.client = client
+        tasks = TaskStore(client: client)
     }
 
     /// Refreshes `me`. Failures keep the last known value.
