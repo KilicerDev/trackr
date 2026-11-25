@@ -26,5 +26,8 @@ usable cross-client.
 
 ## Targets
 
-- `trackr-mobile-ios/` — native SwiftUI iOS app. Open it in Xcode and set your
-  own team under Signing & Capabilities; no development team is checked in.
+- `trackr-ios/` — the new native SwiftUI app (iPhone, iPhone Duo, iPad), one
+  universal target plus the `TrackrKit` package. See its README.
+- `trackr-mobile-ios/` — the previous SwiftUI iOS app, kept until `trackr-ios`
+  replaces it. Open it in Xcode and set your own team under Signing &
+  Capabilities.

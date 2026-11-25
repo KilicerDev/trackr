@@ -1,0 +1,57 @@
+# trackr iOS (new)
+
+Native SwiftUI app for iPhone, iPhone Duo and iPad — one universal target.
+Successor of `../trackr-mobile-ios/`; both coexist until this one ships.
+
+Open `Trackr.xcodeproj`, pick the **Trackr** scheme and any simulator.
+
+## Layout
+
+```
+Trackr.xcodeproj           one app target, synchronized folders (no file lists)
+Trackr/                    the app — UI only
+  App/                     entry point, RootView (launch → sign-in → shell)
+  Shell/                   adaptive navigation: AppSection (single list of
+                           destinations), AppShell, ListDetailSplit,
+                           SectionPlaceholder
+  Features/<Name>/         one folder per feature (SignIn, Settings, …)
+  Resources/               assets, Info.plist
+Packages/TrackrKit/        everything that isn't UI — builds/tests without a simulator
+  Networking/              APIClient (bearer auth, token rotation), APIError
+  API/                     one file per domain: `API.*` shapes + endpoints
+  Session/                 AuthSession, accounts, Keychain, server address
+  Workspace/               per-server state (client, /me) — domain stores go here
+```
+
+Rules of thumb:
+
+- **No device checks.** Layout follows the available width (size classes,
+  `NavigationSplitView`, `.sidebarAdaptable`). iPad windows resize and the
+  Duo folds at runtime, so "which device" is never the right question.
+- **New screen** → `Trackr/Features/<Name>/`, then route it in
+  `SectionScreen` (AppShell.swift). Navigation entries live only in
+  `AppSection`. List/detail screens wrap themselves in `ListDetailSplit`,
+  not a raw `NavigationSplitView` (it avoids a second sidebar toggle on iPad).
+- **New endpoint** → `TrackrKit/API/<Domain>.swift` (shapes + `APIClient`
+  extension side by side). Map to UI models in the app, not in the DTOs.
+- Swift 6 language mode; the app target defaults to `@MainActor`.
+
+## Tests
+
+```sh
+cd Packages/TrackrKit && swift test     # fast, macOS
+```
+
+Or ⌘U in Xcode (the Trackr scheme runs TrackrKitTests on a simulator).
+
+## Shipping as an update of the old app
+
+Development uses the bundle ID `com.kilicer.trackr` so both apps install side
+by side. To ship as an update of trackr-mobile-ios:
+
+1. Set `PRODUCT_BUNDLE_IDENTIFIER` to `com.kilicer.trackr-mobile-ios`.
+2. Keep `MARKETING_VERSION` above the old app's (currently 2.0.0 vs 1.1.3).
+3. Sessions carry over: Keychain service and UserDefaults keys match the old
+   app (see `KeychainStore` / `AccountStore`).
+4. Port what the old app has and this one doesn't yet (push, Live Activity
+   extension, `aps-environment` entitlement).

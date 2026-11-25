@@ -1,0 +1,3 @@
+# SwiftPM output from `swift build` / `swift test` in Packages/*
+.build/
+.swiftpm/
