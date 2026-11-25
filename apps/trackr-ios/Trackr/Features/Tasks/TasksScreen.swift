@@ -1,33 +1,22 @@
 //
-//  Tasks — the reference feature. Same layouts as the web /tasks page:
+//  Tasks — same layouts as the web /tasks page:
 //    • Board: columns (default: project) × collapsible rows (default: status)
 //    • List:  grouped rows (default: status)
-//  Selecting a task opens the detail in an inspector: a trailing panel on
-//  iPad / unfolded Duo, a sheet on iPhone.
+//  Selecting a task opens TaskDetail in the inspector.
 //
-//  File roles (copy for new sections):
-//    <Name>Screen   layout + grouping settings, selection, inspector, errors
-//    <Name>Board / <Name>List / <Name>Card / <Name>Row   presentation only
-//    <Name>Detail   one item, edits go through the store
+//  A board screen is thin: settings, store calls and error handling here;
+//  layout comes from Design/Board, the domain adds its card/row/detail.
 //
 
 import SwiftUI
 import TrackrKit
 
-enum TaskLayout: String, CaseIterable {
-    case board, list
-}
-
 struct TasksScreen: View {
     @Environment(Workspace.self) private var workspace
     @Environment(\.horizontalSizeClass) private var sizeClass
 
-    @AppStorage("tasks.layout") private var layout: TaskLayout = .board
-    @AppStorage("tasks.board.columns") private var columns: TaskGrouping = .project
-    @AppStorage("tasks.board.rows") private var rows: TaskGrouping = .status
-    @AppStorage("tasks.list.group") private var listGroup: TaskGrouping = .status
-
-    @State private var query = TaskQuery()
+    private let settings = BoardSettings(key: "tasks", columns: .project)
+    @State private var search = ""
     @State private var folds = FoldState()
     /// Per window, so rotating (which rebuilds the shell) and relaunching
     /// keep the open task.
@@ -38,140 +27,77 @@ struct TasksScreen: View {
 
     var body: some View {
         NavigationStack {
-            let tasks = query.filter(store.tasks)
+            let tasks = store.tasks.filter { $0.matches(search: search) }
+            let titles = GroupTitles(users: store.users, projectNames: workspace.projects.names)
             Group {
-                switch layout {
+                switch settings.layout {
                 case .board:
-                    TaskBoard(tasks: tasks, columns: columns, rows: rows, users: store.users,
-                              folds: $folds, selection: $selection, actions: actions)
+                    BoardView(items: tasks, columns: settings.columns, rows: settings.rows, titles: titles,
+                              folds: $folds, selection: $selection, reload: { await store.load() }) { task, showStatus, isSelected in
+                        TaskCard(task: task, users: store.users, showStatus: showStatus, isSelected: isSelected)
+                    } menu: { statusMenu(for: $0) }
                 case .list:
-                    TaskList(tasks: tasks, grouping: listGroup, users: store.users,
-                             folds: $folds, selection: $selection, actions: actions)
+                    GroupedList(items: tasks, grouping: settings.listGroup, titles: titles,
+                                folds: $folds, selection: $selection, reload: { await store.load() }) { task in
+                        TaskRow(task: task, users: store.users)
+                    } swipe: { doneAction(for: $0) } menu: { statusMenu(for: $0) }
                 }
             }
-            .overlay { TaskLoadOverlay(state: store.state, isEmpty: tasks.isEmpty, search: query.search) }
+            .overlay {
+                LoadStateOverlay(state: store.state, isEmpty: tasks.isEmpty, search: search,
+                                 noun: "Tasks", emptyImage: "checkmark.circle", retry: { await store.load() })
+            }
             .navigationTitle("Tasks")
             // The board needs every point of height; the list keeps the large title.
-            .navigationBarTitleDisplayMode(layout == .board ? .inline : .automatic)
-            .searchable(text: $query.search, prompt: "Search tasks")
+            .navigationBarTitleDisplayMode(settings.layout == .board ? .inline : .automatic)
+            .searchable(text: $search, prompt: "Search tasks")
             // A search button that expands on tap: a full-width field next to
             // the iPad's floating tab bar collides with it.
             .searchToolbarBehavior(.minimize)
-            .toolbar { viewMenu }
-            .task { if store.state == .idle { await store.load() } }
-        }
-        .inspector(isPresented: isInspecting) {
-            NavigationStack {
-                if let selection, store.task(id: selection) != nil {
-                    TaskDetail(taskID: selection)
-                        .id(selection)
-                        .toolbar {
-                            ToolbarItem(placement: .topBarTrailing) {
-                                Button("Close", systemImage: "xmark") { self.selection = nil }
-                            }
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    BoardOptionsMenu(settings: settings, columnOptions: API.Task.columnGroupings,
+                                     rowOptions: API.Task.rowGroupings) {
+                        Picker("Show", selection: scopeBinding) {
+                            Text("My Tasks").tag(TaskScope.mine)
+                            Text("All Tasks").tag(TaskScope.all)
                         }
+                        .pickerStyle(.menu)
+                    }
                 }
             }
-            .inspectorColumnWidth(min: 360, ideal: 420, max: 560)
+            .task { if store.state == .idle { await store.load() } }
+        }
+        .itemInspector(selection: $selection, isCompact: { sizeClass == .compact }) { id in
+            if store.task(id: id) != nil { TaskDetail(taskID: id) }
         }
         .errorAlert("Couldn't Update Task", message: $editError)
     }
 
-    // MARK: - Toolbar
+    // MARK: - Actions
 
-    private var viewMenu: some ToolbarContent {
-        ToolbarItem(placement: .topBarTrailing) {
-            Menu {
-                Picker("Layout", selection: $layout) {
-                    Label("Board", systemImage: "rectangle.split.3x1").tag(TaskLayout.board)
-                    Label("List", systemImage: "list.bullet").tag(TaskLayout.list)
-                }
-                .pickerStyle(.inline)
-
-                switch layout {
-                case .board:
-                    groupingPicker("Columns", selection: $columns, options: TaskGrouping.allCases)
-                    groupingPicker("Rows", selection: $rows, options: [.status, .priority, .assignee, .none])
-                case .list:
-                    groupingPicker("Group By", selection: $listGroup, options: TaskGrouping.allCases)
-                }
-
-                Picker("Show", selection: scopeBinding) {
-                    Text("My Tasks").tag(TaskScope.mine)
-                    Text("All Tasks").tag(TaskScope.all)
-                }
-                .pickerStyle(.menu)
-            } label: {
-                Label("View Options", systemImage: layout == .board ? "rectangle.split.3x1" : "list.bullet")
-            }
+    private func statusMenu(for task: API.Task) -> some View {
+        ChoiceMenu(title: "Status", options: TaskStatus.allCases, current: task.taskStatus, label: \.label) {
+            setStatus($0, task)
         }
     }
 
-    private func groupingPicker(
-        _ title: LocalizedStringKey, selection: Binding<TaskGrouping>, options: [TaskGrouping]
-    ) -> some View {
-        Picker(title, selection: selection) {
-            ForEach(options) { Text($0.label).tag($0) }
+    private func doneAction(for task: API.Task) -> some View {
+        let isDone = task.taskStatus == .done
+        return Button(isDone ? "Reopen" : "Done", systemImage: isDone ? "arrow.uturn.backward" : "checkmark") {
+            setStatus(isDone ? .todo : .done, task)
         }
-        .pickerStyle(.menu)
+        .tint(isDone ? .gray : TaskStatus.done.color)
     }
 
-    // MARK: - State
-
-    /// On iPhone the inspector is a sheet the user can swipe away. On iPad
-    /// it only closes via the ✕ button (which clears `selection` itself); a
-    /// `false` from the system there comes from the shell rebuilding on
-    /// rotation and must not drop the open task.
-    private var isInspecting: Binding<Bool> {
-        Binding(get: { selection != nil }, set: { presented in
-            if !presented, sizeClass == .compact { selection = nil }
-        })
+    private func setStatus(_ status: TaskStatus, _ task: API.Task) {
+        Task {
+            do { try await store.setStatus(status, for: task.id) }
+            catch { editError = error.localizedDescription }
+        }
     }
 
     private var scopeBinding: Binding<TaskScope> {
         Binding(get: { store.scope }, set: { scope in Task { await store.load(scope: scope) } })
-    }
-
-    private var actions: TaskActions {
-        TaskActions(
-            setStatus: { status, id in
-                Task {
-                    do { try await store.setStatus(status, for: id) }
-                    catch { editError = error.localizedDescription }
-                }
-            },
-            reload: { await store.load() }
-        )
-    }
-}
-
-/// Spinner, error with retry, or empty state — whichever applies.
-private struct TaskLoadOverlay: View {
-    @Environment(Workspace.self) private var workspace
-    let state: LoadState
-    let isEmpty: Bool
-    let search: String
-
-    var body: some View {
-        if isEmpty {
-            switch state {
-            case .idle, .loading:
-                ProgressView()
-            case .failed(let message):
-                ContentUnavailableView {
-                    Label("Couldn't Load Tasks", systemImage: "exclamationmark.triangle")
-                } description: {
-                    Text(message)
-                } actions: {
-                    Button("Try Again") { Task { await workspace.tasks.load() } }
-                }
-            case .loaded:
-                if search.isEmpty {
-                    ContentUnavailableView("No Tasks", systemImage: "checkmark.circle")
-                } else {
-                    ContentUnavailableView.search(text: search)
-                }
-            }
-        }
     }
 }

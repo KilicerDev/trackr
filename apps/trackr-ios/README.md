@@ -14,19 +14,24 @@ Trackr/                    the app — UI only
   Shell/                   adaptive navigation: AppSection (single list of
                            destinations), AppShell, ListDetailSplit,
                            SectionPlaceholder
-  Features/<Name>/         one folder per feature (SignIn, Settings, Tasks, …)
+  Features/<Name>/         one folder per feature (SignIn, Settings, Tasks,
+                           Tickets, …): screen, card, row, detail
   Design/                  trackr details on top of native iOS: taxonomy
                            colors, mono font, StatusDot, PriorityBars,
-                           AvatarView, DueLabel/DueCountdown, TagChips,
-                           MarkdownText, FoldState, errorAlert
+                           AvatarView, ProjectIcon, DueLabel, RelativeTime,
+                           TagChips, MarkdownText, ChecklistSection, errorAlert
+    Board/                 generic board + grouped list for any BoardItem,
+                           bucket headers, view-options menu, load overlay,
+                           itemInspector, FoldState, ChoiceMenu
   Resources/               assets, Info.plist
 Packages/TrackrKit/        everything that isn't UI — builds/tests without a simulator
   Networking/              APIClient (bearer auth, token rotation), APIError
   API/                     one file per domain: `API.*` shapes + endpoints
-  Taxonomy/                web taxonomy mirror (status/priority/type), due dates
+  Taxonomy/                web taxonomy mirror (task/ticket/project), dates
   Session/                 AuthSession, accounts, Keychain, server address
   Workspace/               per-server state: Workspace, one store per domain
-                           (TaskStore), list queries (TaskQuery), LoadState
+                           (TaskStore, TicketStore, ProjectStore), Grouping
+                           (BoardItem, Bucket), LoadState
 ```
 
 Rules of thumb:
@@ -38,13 +43,13 @@ Rules of thumb:
   `SectionScreen` (AppShell.swift). Navigation entries live only in
   `AppSection`. List/detail screens wrap themselves in `ListDetailSplit`,
   not a raw `NavigationSplitView` (it avoids a second sidebar toggle on iPad).
-- **New section** → copy the Tasks shape (reference feature):
-  `TrackrKit`: `API/<Domain>.swift` + `Workspace/<Domain>Store.swift`
-  (load, optimistic edits) + a query type for filter/grouping (tested);
-  app: `<Name>Screen` (layout + grouping settings, selection, inspector),
-  `<Name>Board` / `<Name>List` / `<Name>Card` / `<Name>Row`, `<Name>Detail`.
-  Boards and lists open details in `.inspector` (iPad panel, iPhone sheet);
-  `ListDetailSplit` is for plain list → detail sections.
+- **New board section** → like Tasks/Tickets:
+  `TrackrKit`: `API/<Domain>.swift`, `Workspace/<Domain>Store.swift` (load,
+  optimistic edits) and a `BoardItem` conformance (groups, search, urgency;
+  tested). App: `<Name>Screen` wires `BoardView` / `GroupedList`,
+  `BoardOptionsMenu`, `LoadStateOverlay` and `.itemInspector` from
+  `Design/Board` — the domain only adds `<Name>Card`, `<Name>Row`,
+  `<Name>Detail`. `ListDetailSplit` is for plain list → detail sections.
 - **Look:** native iOS controls and system colors. trackr-specific are only
   the accent, the web taxonomy colors and mono for keys/dates/counts — use
   the `Design/` pieces instead of re-styling per screen.

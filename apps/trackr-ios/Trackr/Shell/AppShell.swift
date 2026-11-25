@@ -91,6 +91,8 @@ private struct SectionScreen: View {
         switch section {
         case .tasks:
             TasksScreen()
+        case .tickets:
+            TicketsScreen()
         case .settings:
             SettingsView()
         default:

@@ -12,6 +12,7 @@ import Observation
 public final class Workspace: Identifiable {
     public let client: APIClient
     public let tasks: TaskStore
+    public let tickets: TicketStore
     public let projects: ProjectStore
     public private(set) var me: API.Me?
     public private(set) var loadError: String?
@@ -22,6 +23,7 @@ public final class Workspace: Identifiable {
     public init(client: APIClient) {
         self.client = client
         tasks = TaskStore(client: client)
+        tickets = TicketStore(client: client)
         projects = ProjectStore(client: client)
     }
 

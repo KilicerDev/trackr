@@ -56,6 +56,18 @@ extension TaskType {
     var color: Color { Color(hex: colorHex) }
 }
 
+extension TicketStatus {
+    var color: Color { Color(hex: colorHex) }
+}
+
+extension TicketCategory {
+    var color: Color { Color(hex: colorHex) }
+}
+
+extension ProjectStatus {
+    var color: Color { Color(hex: colorHex) }
+}
+
 extension DueTone {
     /// nil = default secondary text.
     var color: Color? {

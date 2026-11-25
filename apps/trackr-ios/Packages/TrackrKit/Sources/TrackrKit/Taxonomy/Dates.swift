@@ -14,6 +14,15 @@ public enum Day {
     }
 }
 
+/// Server instants are ISO 8601, with or without fractional seconds.
+public enum Timestamp {
+    public static func date(from string: String?) -> Date? {
+        guard let string else { return nil }
+        return (try? Date(string, strategy: .iso8601.year().month().day().time(includingFractionalSeconds: true)))
+            ?? (try? Date(string, strategy: .iso8601))
+    }
+}
+
 /// How urgent a due date reads (web parity: overdue red, today accent,
 /// within 3 days amber).
 public enum DueTone: Sendable {

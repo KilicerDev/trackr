@@ -27,7 +27,7 @@ struct TaskDetail: View {
                     Section("Description") { MarkdownText(description) }
                 }
                 if let checklist = task.checklist, !checklist.isEmpty {
-                    checklistSection(checklist)
+                    ChecklistSection(items: checklist)
                 }
                 if let comments = task.comments, !comments.isEmpty {
                     commentsSection(comments)
@@ -62,12 +62,12 @@ struct TaskDetail: View {
 
     private func properties(_ task: API.Task) -> some View {
         Section {
-            Picker(selection: edit(task.taskStatus) { try await store.setStatus($0, for: taskID) }) {
+            Picker(selection: .saving(task.taskStatus, error: $editError) { try await store.setStatus($0, for: taskID) }) {
                 ForEach(TaskStatus.allCases) { Text($0.label).tag($0) }
             } label: {
                 Label { Text("Status") } icon: { StatusDot(color: task.taskStatus.color, size: 10) }
             }
-            Picker(selection: edit(task.taskPriority) { try await store.setPriority($0, for: taskID) }) {
+            Picker(selection: .saving(task.taskPriority, error: $editError) { try await store.setPriority($0, for: taskID) }) {
                 ForEach(TaskPriority.allCases) { Text($0.label).tag($0) }
             } label: {
                 Label { Text("Priority") } icon: { PriorityBars(priority: task.taskPriority) }
@@ -103,27 +103,6 @@ struct TaskDetail: View {
         .disabled(!canEdit && extras != nil)
     }
 
-    private func checklistSection(_ items: [API.ChecklistEntry]) -> some View {
-        Section {
-            ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-                Label {
-                    Text(item.text)
-                        .strikethrough(item.done, color: .secondary)
-                        .foregroundStyle(item.done ? .secondary : .primary)
-                } icon: {
-                    Image(systemName: item.done ? "checkmark.circle.fill" : "circle")
-                        .foregroundStyle(item.done ? TaskStatus.done.color : .secondary)
-                }
-            }
-        } header: {
-            HStack {
-                Text("Checklist")
-                Spacer()
-                Text("\(items.count { $0.done })/\(items.count)").font(.mono())
-            }
-        }
-    }
-
     private func commentsSection(_ comments: [API.TaskComment]) -> some View {
         Section("Comments") {
             ForEach(Array(comments.enumerated()), id: \.offset) { _, comment in
@@ -150,15 +129,5 @@ struct TaskDetail: View {
 
     private func user(_ id: String) -> API.DisplayUser? {
         extras?.authors[id] ?? store.users[id]
-    }
-
-    /// Binding that writes through the store and surfaces failures.
-    private func edit<Value>(_ value: Value, _ save: @escaping (Value) async throws -> Void) -> Binding<Value> {
-        Binding(get: { value }, set: { newValue in
-            Task {
-                do { try await save(newValue) }
-                catch { editError = error.localizedDescription }
-            }
-        })
     }
 }

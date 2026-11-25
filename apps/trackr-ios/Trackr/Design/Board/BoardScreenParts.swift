@@ -1,0 +1,159 @@
+//
+//  Pieces every board screen (Tasks, Tickets, …) shares: the layout switch,
+//  the view-options menu, the load/empty overlay and the detail inspector.
+//
+
+import SwiftUI
+import TrackrKit
+
+enum BoardLayout: String, CaseIterable {
+    case board, list
+
+    var systemImage: String {
+        switch self {
+        case .board: "rectangle.split.3x1"
+        case .list: "list.bullet"
+        }
+    }
+}
+
+/// Layout + grouping settings for one board screen, persisted per screen.
+struct BoardSettings: DynamicProperty {
+    @AppStorage var layout: BoardLayout
+    @AppStorage var columns: Grouping
+    @AppStorage var rows: Grouping
+    @AppStorage var listGroup: Grouping
+
+    init(key: String, columns: Grouping, rows: Grouping = .status, listGroup: Grouping = .status) {
+        _layout = AppStorage(wrappedValue: .board, "\(key).layout")
+        _columns = AppStorage(wrappedValue: columns, "\(key).board.columns")
+        _rows = AppStorage(wrappedValue: rows, "\(key).board.rows")
+        _listGroup = AppStorage(wrappedValue: listGroup, "\(key).list.group")
+    }
+}
+
+/// Toolbar menu: Board/List, then the groupings for the current layout,
+/// then screen-specific options (e.g. "My Tasks / All Tasks").
+struct BoardOptionsMenu<Extra: View>: View {
+    let settings: BoardSettings
+    let columnOptions: [Grouping]
+    let rowOptions: [Grouping]
+    @ViewBuilder let extra: () -> Extra
+
+    var body: some View {
+        Menu {
+            Picker("Layout", selection: settings.$layout) {
+                Label("Board", systemImage: BoardLayout.board.systemImage).tag(BoardLayout.board)
+                Label("List", systemImage: BoardLayout.list.systemImage).tag(BoardLayout.list)
+            }
+            .pickerStyle(.inline)
+
+            switch settings.layout {
+            case .board:
+                picker("Columns", settings.$columns, columnOptions)
+                picker("Rows", settings.$rows, rowOptions)
+            case .list:
+                picker("Group By", settings.$listGroup, columnOptions)
+            }
+            extra()
+        } label: {
+            Label("View Options", systemImage: settings.layout.systemImage)
+        }
+    }
+
+    private func picker(_ title: LocalizedStringKey, _ selection: Binding<Grouping>, _ options: [Grouping]) -> some View {
+        Picker(title, selection: selection) {
+            ForEach(options) { Text($0.label).tag($0) }
+        }
+        .pickerStyle(.menu)
+    }
+}
+
+/// Spinner, error with retry, or empty state — whichever applies.
+struct LoadStateOverlay: View {
+    let state: LoadState
+    let isEmpty: Bool
+    let search: String
+    let noun: LocalizedStringKey
+    let emptyImage: String
+    let retry: () async -> Void
+
+    var body: some View {
+        if isEmpty {
+            switch state {
+            case .idle, .loading:
+                ProgressView()
+            case .failed(let message):
+                ContentUnavailableView {
+                    Label("Couldn't Load \(Text(noun))", systemImage: "exclamationmark.triangle")
+                } description: {
+                    Text(message)
+                } actions: {
+                    Button("Try Again") { Task { await retry() } }
+                }
+            case .loaded:
+                if search.isEmpty {
+                    ContentUnavailableView("No \(Text(noun))", systemImage: emptyImage)
+                } else {
+                    ContentUnavailableView.search(text: search)
+                }
+            }
+        }
+    }
+}
+
+extension View {
+    /// Detail for the selected item: a trailing inspector panel on iPad /
+    /// unfolded Duo, a sheet on iPhone, with a close button.
+    ///
+    /// On iPhone the sheet can be swiped away. On iPad the panel only closes
+    /// via ✕ (which clears `selection` itself); a `false` from the system
+    /// there comes from the shell rebuilding on rotation and must not drop
+    /// the open item. `isCompact` tells the two apart — pass it from the
+    /// screen; it's evaluated only when the system dismisses.
+    ///
+    /// The modifier must not read the size class itself: the inspector's
+    /// split view changes that trait, which re-runs the modifier, which
+    /// updates the inspector again — an endless layout loop.
+    ///
+    /// While an item is open on iPad the tab bar is hidden: in portrait it
+    /// floats at the bottom across the inspector and would cover its
+    /// composer. ✕ brings it back.
+    func itemInspector<Content: View>(
+        selection: Binding<String?>,
+        isCompact: @escaping () -> Bool,
+        @ViewBuilder content: @escaping (String) -> Content
+    ) -> some View {
+        modifier(ItemInspector(selection: selection, isCompact: isCompact, detail: content))
+            .toolbarVisibility(selection.wrappedValue != nil && !isCompact() ? .hidden : .automatic, for: .tabBar)
+    }
+}
+
+private struct ItemInspector<Detail: View>: ViewModifier {
+    @Binding var selection: String?
+    let isCompact: () -> Bool
+    let detail: (String) -> Detail
+
+    func body(content: Content) -> some View {
+        content.inspector(isPresented: isPresented) {
+            NavigationStack {
+                if let selection {
+                    detail(selection)
+                        .id(selection)
+                        .toolbar {
+                            ToolbarItem(placement: .topBarTrailing) {
+                                Button("Close", systemImage: "xmark") { self.selection = nil }
+                            }
+                        }
+                }
+            }
+            .inspectorColumnWidth(min: 360, ideal: 420, max: 560)
+        }
+    }
+
+    private var isPresented: Binding<Bool> {
+        Binding(get: { selection != nil }, set: { presented in
+            if !presented, isCompact() { selection = nil }
+        })
+    }
+}

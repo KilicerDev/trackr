@@ -1,24 +1,31 @@
 import SwiftUI
 import TrackrKit
 
-/// The marker in front of a group title: status dot, priority bars,
-/// assignee avatar or project dot — shared by columns, rows and sections.
-struct TaskBucketIcon: View {
-    let kind: TaskBucket.Kind
+/// The marker in front of a group title — status dot, priority bars,
+/// avatar, project tile, organization dot — for columns, rows and sections.
+struct BucketIcon: View {
+    @Environment(Workspace.self) private var workspace
+    let kind: GroupKind
     let users: [String: API.DisplayUser]
 
     var body: some View {
         switch kind {
-        case .status(let status):
+        case .taskStatus(let status):
+            StatusDot(color: status.color, size: 10)
+        case .ticketStatus(let status):
             StatusDot(color: status.color, size: 10)
         case .priority(let priority):
             PriorityBars(priority: priority)
+        case .category(let category):
+            StatusDot(color: category.color, size: 10)
         case .assignee(let id?):
             AvatarView(user: users[id], size: 18)
         case .assignee(nil):
             Image(systemName: "person.crop.circle.dashed").foregroundStyle(.secondary)
         case .project(let key):
             ProjectIcon(key: key, size: 18)
+        case .organization(let id):
+            StatusDot(color: Color(css: workspace.tickets.organizationColors[id]), size: 10)
         case .all:
             EmptyView()
         }
@@ -27,8 +34,10 @@ struct TaskBucketIcon: View {
 
 /// Collapsible group header (web board rows): icon, title, count, a hairline
 /// to the edge and a chevron. Tapping folds the group.
-struct TaskBucketHeader: View {
-    let bucket: TaskBucket
+struct BucketHeader: View {
+    let kind: GroupKind
+    let title: String
+    let count: Int
     let users: [String: API.DisplayUser]
     let isFolded: Bool
     let toggle: () -> Void
@@ -36,11 +45,11 @@ struct TaskBucketHeader: View {
     var body: some View {
         Button(action: toggle) {
             HStack(spacing: 8) {
-                TaskBucketIcon(kind: bucket.kind, users: users)
-                Text(bucket.title)
+                BucketIcon(kind: kind, users: users)
+                Text(title)
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(.secondary)
-                Text("\(bucket.tasks.count)")
+                Text("\(count)")
                     .font(.mono())
                     .foregroundStyle(.tertiary)
                 Rectangle()

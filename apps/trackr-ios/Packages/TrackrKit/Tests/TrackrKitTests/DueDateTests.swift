@@ -29,3 +29,13 @@ struct DueDateTests {
         #expect(DueTone(due: due, isClosed: true, now: now, calendar: calendar) == .normal)
     }
 }
+
+struct TimestampTests {
+    @Test func parsesWithAndWithoutFractionalSeconds() {
+        #expect(Timestamp.date(from: "2026-11-25T06:20:00.000Z") != nil)
+        #expect(Timestamp.date(from: "2026-11-25T06:20:00Z") != nil)
+        #expect(Timestamp.date(from: "2026-11-25T06:20:00.000Z") == Timestamp.date(from: "2026-11-25T06:20:00Z"))
+        #expect(Timestamp.date(from: "nope") == nil)
+        #expect(Timestamp.date(from: nil) == nil)
+    }
+}

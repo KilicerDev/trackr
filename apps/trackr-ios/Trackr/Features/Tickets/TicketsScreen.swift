@@ -1,0 +1,95 @@
+//
+//  Tickets — board/list like Tasks: columns by organization (default) ×
+//  rows by status, closed statuses folded. Selecting a ticket opens the
+//  conversation (TicketDetail) in the inspector.
+//
+
+import SwiftUI
+import TrackrKit
+
+struct TicketsScreen: View {
+    @Environment(Workspace.self) private var workspace
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
+    private let settings = BoardSettings(key: "tickets", columns: .organization)
+    @State private var search = ""
+    @State private var folds = FoldState()
+    @SceneStorage("tickets.selection") private var selection: API.Ticket.ID?
+    @State private var editError: String?
+
+    private var store: TicketStore { workspace.tickets }
+
+    var body: some View {
+        NavigationStack {
+            let tickets = store.tickets.filter { $0.matches(search: search) }
+            let titles = GroupTitles(users: store.users, organizationNames: store.organizationNames)
+            Group {
+                switch settings.layout {
+                case .board:
+                    BoardView(items: tickets, columns: settings.columns, rows: settings.rows, titles: titles,
+                              folds: $folds, selection: $selection, reload: { await store.load() }) { ticket, showStatus, isSelected in
+                        TicketCard(ticket: ticket, users: store.users, showStatus: showStatus, isSelected: isSelected)
+                    } menu: { statusMenu(for: $0) }
+                case .list:
+                    GroupedList(items: tickets, grouping: settings.listGroup, titles: titles,
+                                folds: $folds, selection: $selection, reload: { await store.load() }) { ticket in
+                        TicketRow(ticket: ticket, users: store.users)
+                    } swipe: { resolveAction(for: $0) } menu: { statusMenu(for: $0) }
+                }
+            }
+            .overlay {
+                LoadStateOverlay(state: store.state, isEmpty: tickets.isEmpty, search: search,
+                                 noun: "Tickets", emptyImage: "lifepreserver", retry: { await store.load() })
+            }
+            .navigationTitle("Tickets")
+            .navigationBarTitleDisplayMode(settings.layout == .board ? .inline : .automatic)
+            .searchable(text: $search, prompt: "Search tickets")
+            .searchToolbarBehavior(.minimize)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    BoardOptionsMenu(settings: settings, columnOptions: API.Ticket.columnGroupings,
+                                     rowOptions: API.Ticket.rowGroupings) {
+                        Picker("Show", selection: segmentBinding) {
+                            Text("For Me").tag(TicketSegment.mine)
+                            Text("Watched").tag(TicketSegment.watched)
+                            Text("All Tickets").tag(TicketSegment.all)
+                        }
+                        .pickerStyle(.menu)
+                    }
+                }
+            }
+            .task { if store.state == .idle { await store.load() } }
+        }
+        .itemInspector(selection: $selection, isCompact: { sizeClass == .compact }) { id in
+            if store.ticket(id: id) != nil { TicketDetail(ticketID: id) }
+        }
+        .errorAlert("Couldn't Update Ticket", message: $editError)
+    }
+
+    // MARK: - Actions
+
+    private func statusMenu(for ticket: API.Ticket) -> some View {
+        ChoiceMenu(title: "Status", options: TicketStatus.allCases, current: ticket.ticketStatus, label: \.label) {
+            setStatus($0, ticket)
+        }
+    }
+
+    private func resolveAction(for ticket: API.Ticket) -> some View {
+        let isClosed = ticket.ticketStatus.isClosed
+        return Button(isClosed ? "Reopen" : "Resolve", systemImage: isClosed ? "arrow.uturn.backward" : "checkmark") {
+            setStatus(isClosed ? .open : .resolved, ticket)
+        }
+        .tint(isClosed ? .gray : TicketStatus.resolved.color)
+    }
+
+    private func setStatus(_ status: TicketStatus, _ ticket: API.Ticket) {
+        Task {
+            do { try await store.setStatus(status, for: ticket.id) }
+            catch { editError = error.localizedDescription }
+        }
+    }
+
+    private var segmentBinding: Binding<TicketSegment> {
+        Binding(get: { store.segment }, set: { segment in Task { await store.load(segment: segment) } })
+    }
+}

@@ -39,6 +39,9 @@ public enum TaskStatus: String, CaseIterable, Identifiable, Sendable {
 
     /// Done and cancelled both end a task: never overdue, never open work.
     public var isClosed: Bool { self == .done || self == .cancelled }
+
+    /// Board/list order: what's moving first, then what's next, closed last.
+    public static let workflowOrder: [TaskStatus] = [.inProgress, .inReview, .todo, .paused, .backlog, .done, .cancelled]
 }
 
 public enum TaskPriority: String, CaseIterable, Identifiable, Sendable {
