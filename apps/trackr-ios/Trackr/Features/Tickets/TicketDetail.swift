@@ -44,8 +44,9 @@ struct TicketDetail: View {
                 // Team only (same check as internal notes).
                 if extras?.canInternalNote == true {
                     ToolbarItem(placement: .topBarTrailing) {
-                        // Text, not an icon: no symbol says "task from ticket".
-                        Button("Create Task") { isCreatingTask = true }
+                        Button("Create Task", systemImage: "checkmark.circle.badge.plus") {
+                            isCreatingTask = true
+                        }
                     }
                 }
             }
