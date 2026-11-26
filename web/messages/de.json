@@ -2026,5 +2026,14 @@
 	"instances_added_on": "Hinzugefügt am {date}",
 	"instances_open": "Öffnen",
 	"instances_refresh": "Aktualisieren",
-	"instances_refreshed": "{name} aktualisiert."
+	"instances_refreshed": "{name} aktualisiert.",
+	"notes_publish": "Ins Wiki übernehmen",
+	"notes_publish_title": "Ins Wiki übernehmen",
+	"notes_publish_message": "Die Notiz wird zu einer Wiki-Seite – mit demselben Inhalt, denselben Dateien und demselben Verlauf. Dort kann das ganze Team sie sehen und bearbeiten, und sie verschwindet aus deinen Notizen.",
+	"notes_publish_message_subnotes": "Ihre {count} Unternotizen kommen mit: Die Notiz wird zu einem gleichnamigen Ordner, der alle enthält.",
+	"notes_publish_folder": "Ordner",
+	"notes_publish_top_level": "Oberste Ebene",
+	"notes_publish_confirm": "Übernehmen",
+	"notes_toast_published": "Ins Wiki übernommen.",
+	"notes_toast_publish_failed": "Die Notiz konnte nicht ins Wiki übernommen werden."
 }

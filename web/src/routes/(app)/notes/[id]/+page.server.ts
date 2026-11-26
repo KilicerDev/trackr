@@ -10,13 +10,46 @@ import {
 	deleteNote,
 	ensureDocumentForNote,
 	getNote,
+	listQuickNotes,
 	listShareLinks,
 	resolveNoteRole,
 	revokeShareLink,
 	updateNote
 } from '$lib/server/notes';
+import { loadWikiTree } from '$lib/server/wiki';
+import { publishNoteToWiki, PublishError } from '$lib/server/note-publish';
 import { m } from '$lib/paraglide/messages';
 import type { Actions, PageServerLoad } from './$types';
+
+/** Wiki folders in tree order with their depth — targets for "Move to wiki". */
+async function wikiFolderOptions() {
+	const tree = await loadWikiTree();
+	const out: { id: string; title: string; depth: number }[] = [];
+	const walk = (parentId: string | null, depth: number) => {
+		for (const node of tree.filter((n) => n.parentId === parentId && n.isFolder)) {
+			out.push({ id: node.id, title: node.title, depth });
+			walk(node.id, depth + 1);
+		}
+	};
+	walk(null, 0);
+	return out;
+}
+
+/** How many sub-notes (at any depth) sit under one of the owner's notes. */
+async function countSubNotes(noteId: string, ownerId: string) {
+	const mine = await listQuickNotes(ownerId);
+	let count = 0;
+	const stack = [noteId];
+	while (stack.length) {
+		const cur = stack.pop()!;
+		for (const n of mine)
+			if (n.parentId === cur) {
+				count++;
+				stack.push(n.id);
+			}
+	}
+	return count;
+}
 
 export const load: PageServerLoad = async ({ params, locals }) => {
 	let note = await getNote(params.id);
@@ -46,7 +79,13 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 			)[0] ?? null)
 		: null;
 
-	return { note, role, isOwner, me, shareLinks, updatedBy };
+	// "Move to wiki" is the owner's call, and only quick notes have a place there.
+	const canPublish = isOwner && note.kind === 'quick';
+	const [wikiFolders, subNoteCount] = canPublish
+		? await Promise.all([wikiFolderOptions(), countSubNotes(note.id, note.ownerId!)])
+		: [[], 0];
+
+	return { note, role, isOwner, me, shareLinks, updatedBy, canPublish, wikiFolders, subNoteCount };
 };
 
 async function requireWrite(params: { id: string }, locals: App.Locals) {
@@ -129,5 +168,24 @@ export const actions: Actions = {
 			ownerId: locals.user.id
 		});
 		return { success: true };
+	},
+
+	publish: async ({ params, request, locals }) => {
+		if (!locals.user) return fail(401, { message: m.notes_err_not_authenticated() });
+		if (!isTrackrTeam(locals)) return fail(403, { message: m.notes_err_restricted_short() });
+		const form = await request.formData();
+		const parentRaw = form.get('parentId');
+		let pageId: string;
+		try {
+			({ pageId } = await publishNoteToWiki({
+				noteId: params.id,
+				actorId: locals.user.id,
+				parentId: typeof parentRaw === 'string' && parentRaw ? parentRaw : null
+			}));
+		} catch (e) {
+			if (e instanceof PublishError) return fail(e.status, { message: e.message });
+			throw e;
+		}
+		redirect(303, `/wiki/${pageId}`);
 	}
 };

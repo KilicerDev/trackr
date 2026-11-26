@@ -2160,5 +2160,14 @@
 	"instances_added_on": "Added {date}",
 	"instances_open": "Open",
 	"instances_refresh": "Refresh",
-	"instances_refreshed": "{name} refreshed."
+	"instances_refreshed": "{name} refreshed.",
+	"notes_publish": "Move to wiki",
+	"notes_publish_title": "Move to the wiki",
+	"notes_publish_message": "The note becomes a wiki page — same content, files and history. The whole team can see and edit it there, and it leaves your notes.",
+	"notes_publish_message_subnotes": "Its {count} sub-notes come along: the note becomes a folder of the same name holding all of them.",
+	"notes_publish_folder": "Folder",
+	"notes_publish_top_level": "Top level",
+	"notes_publish_confirm": "Move to wiki",
+	"notes_toast_published": "Moved to the wiki.",
+	"notes_toast_publish_failed": "Couldn't move the note to the wiki."
 }

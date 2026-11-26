@@ -20,6 +20,7 @@
 		type PresenceUser
 	} from '$lib/components/wiki/CollaborativeWikiEditor.svelte';
 	import ShareDialog from '$lib/components/notes/ShareDialog.svelte';
+	import PublishToWikiDialog from '$lib/components/notes/PublishToWikiDialog.svelte';
 	import CreateTaskModal from '$lib/components/tasks/CreateTaskModal.svelte';
 	import BulkCreateTasksModal, {
 		type CreatedTodo,
@@ -35,6 +36,7 @@
 	const note = $derived(data.note);
 	const canEdit = $derived(data.role === 'write');
 	const isOwner = $derived(data.isOwner);
+	let publishOpen = $state(false);
 	const me = $derived(data.me);
 
 	type Project = { id: string; name: string; color: string; key?: string };
@@ -498,6 +500,21 @@
 						>
 						<span>{m.notes_save_as_template()}</span>
 					</button>
+					{#if data.canPublish}
+						<button
+							type="button"
+							onclick={() => {
+								menuOpen = false;
+								publishOpen = true;
+							}}
+							class="flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-[14px] leading-none text-text-2 hover:bg-surface-2 hover:text-text"
+						>
+							<span class="grid h-4 w-4 place-items-center text-text-3"
+								><Icon name="book" size={14} /></span
+							>
+							<span>{m.notes_publish()}</span>
+						</button>
+					{/if}
 					{#if isOwner}
 						<div class="-mx-0.5 my-1 h-px bg-border"></div>
 						<button
@@ -571,6 +588,15 @@
 
 {#if isOwner}
 	<ShareDialog bind:open={shareOpen} noteId={note.id} links={data.shareLinks} />
+{/if}
+
+{#if data.canPublish}
+	<PublishToWikiDialog
+		bind:open={publishOpen}
+		noteId={note.id}
+		folders={data.wikiFolders}
+		subNoteCount={data.subNoteCount}
+	/>
 {/if}
 
 {#if canEdit}

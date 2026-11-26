@@ -8,6 +8,8 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import {
 	api,
 	BASE_URL,
+	formAction,
+	signInForCookie,
 	requireServer,
 	signInForBearerToken,
 	SMOKE_PREFIX,
@@ -538,6 +540,32 @@ describe('wissen: notes, meetings, wiki, publish', () => {
 		expect((await api('DELETE', `/api/v1/wiki/${page.body.id}`)).status).toBe(200);
 		created.wiki.delete(page.body.id);
 		expect((await api('GET', `/api/v1/wiki/${page.body.id}`)).status).toBe(404);
+	});
+
+	test('web: the note page offers "move to wiki" and its form action does it', async () => {
+		const cookie = await signInForCookie(USER_EMAIL, USER_PASSWORD);
+		const target = await createWiki({ title: `${SMOKE_PREFIX} web target ${run}`, isFolder: true });
+		const note = await createNote({ title: `${SMOKE_PREFIX} web publish ${run}` });
+		await createNote({ title: `${SMOKE_PREFIX} web sub ${run}`, parentId: note.body.id });
+
+		const data = await fetch(`${BASE_URL}/notes/${note.body.id}/__data.json`, {
+			headers: { cookie }
+		});
+		const raw = await data.text();
+		expect(raw).toContain('canPublish');
+		expect(raw).toContain(target.body.id);
+
+		const result = await formAction(
+			`/notes/${note.body.id}`,
+			'publish',
+			{ parentId: target.body.id },
+			{ cookie }
+		);
+		expect(result.type).toBe('redirect');
+		expect(result.location).toMatch(/^\/wiki\//);
+		for (const id of [...created.notes])
+			if ((await api('GET', `/api/v1/notes/${id}`)).status === 404) created.notes.delete(id);
+		expect((await api('GET', `/api/v1/notes/${note.body.id}`)).status).toBe(404);
 	});
 
 	test('publish: a note with sub-notes becomes a wiki folder, same documents and files', async () => {
