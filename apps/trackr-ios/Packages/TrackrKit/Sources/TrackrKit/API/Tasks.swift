@@ -127,6 +127,9 @@ extension API {
         /// Display directory for creator, assignees, commenters.
         public let authors: [String: DisplayUser]
         public let assignableUsers: [PickerUser]
+        /// Who an @-mention in a comment can reach (project readers the
+        /// viewer may know about). Nil from servers that predate mentions.
+        public let mentionUsers: [MentionUser]?
         public let canEdit: Bool
         public let canComment: Bool
     }

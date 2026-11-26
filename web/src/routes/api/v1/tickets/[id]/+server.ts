@@ -1,7 +1,9 @@
 // Ticket detail for the app.
 //   GET   — ticket + full message timeline (internal notes only for staff),
 //           with ticket-level `attachments` and per-message `attachments`;
-//           agents also get the assignable-users picker directory.
+//           agents also get the assignable-users picker directory; repliers
+//           get `mentionUsers` (the ticket's notify audience, `internal`
+//           marks staff — see $lib/server/mention-directory.ts).
 //   PATCH { subject?, description?, status?, priority?, category?,
 //   assigneeIds?, tags? } — the edits the app offers (checklist has its own
 //   PUT ./checklist).
@@ -16,6 +18,7 @@ import {
 	loadTicketMessages
 } from '$lib/server/tickets';
 import { listLinkedTasks } from '$lib/server/tasks';
+import { loadTicketMentionDirectory } from '$lib/server/mention-directory';
 import { m } from '$lib/paraglide/messages';
 import { apiError, json, readJson, requireUser } from '$lib/server/api/guard';
 import type { RequestHandler } from './$types';
@@ -65,6 +68,7 @@ export const GET: RequestHandler = async ({ locals, params }) => {
 				color: u.color
 			}))
 		: [];
+	const mentionUsers = canComment ? await loadTicketMentionDirectory(locals, ticket) : [];
 	// Tasks converted from this ticket — internal back-links, staff-only.
 	const linkedTasks = staff ? await listLinkedTasks(ticket.id) : [];
 
@@ -74,6 +78,7 @@ export const GET: RequestHandler = async ({ locals, params }) => {
 		messages,
 		authors,
 		assignableUsers,
+		mentionUsers,
 		canEdit,
 		canComment,
 		canInternalNote: staff,

@@ -84,6 +84,9 @@ extension API {
         public let attachments: [Attachment]?
         public let authors: [String: DisplayUser]
         public let assignableUsers: [PickerUser]
+        /// The ticket's notify audience for @-mentions; `internal` marks
+        /// staff (the only ones offered in an internal note).
+        public let mentionUsers: [MentionUser]?
         public let canEdit: Bool
         public let canComment: Bool
         public let canInternalNote: Bool

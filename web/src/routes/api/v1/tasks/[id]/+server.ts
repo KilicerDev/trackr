@@ -1,6 +1,8 @@
 // Task detail + edits. `id` is the task UUID.
 //   GET   — full task view model + display directory + canEdit; editors also
-//           get the assignee picker candidates (internal users only).
+//           get the assignee picker candidates (internal users only);
+//           commenters get `mentionUsers` (who an @-mention can reach here —
+//           see $lib/server/mention-directory.ts).
 //   PATCH { status?, priority?, type?, title?, description?, due?, estimate?,
 //           tags?, checklist?, assigneeIds?, dependsOnIds?, plannedFor? } —
 //   dependsOnIds is the full prerequisite set (same-project task uuids; a
@@ -14,6 +16,7 @@ import { task } from '$lib/server/db/app.schema';
 import { can } from '$lib/server/permissions';
 import { applyTaskUpdate, deleteTaskFully, loadTaskDetail } from '$lib/server/tasks';
 import { loadAssignableUsers, loadTicketDisplayUsers } from '$lib/server/tickets';
+import { loadTaskMentionUsers } from '$lib/server/mention-directory';
 import { m } from '$lib/paraglide/messages';
 import { apiError, json, readJson, requireUser } from '$lib/server/api/guard';
 import type { RequestHandler } from './$types';
@@ -60,6 +63,7 @@ export const GET: RequestHandler = async ({ locals, params }) => {
 	const assignableUsers = canEdit
 		? (await loadAssignableUsers([])).map((u) => ({ id: u.id, name: u.name, color: u.color }))
 		: [];
+	const mentionUsers = canComment ? await loadTaskMentionUsers(locals, row.projectId) : [];
 
 	// Task-level attachments, surfaced top-level so the app doesn't have to dig
 	// them out of the task view model (loadTasks already batch-loads them; the
@@ -69,6 +73,7 @@ export const GET: RequestHandler = async ({ locals, params }) => {
 		attachments: detail.files ?? [],
 		authors,
 		assignableUsers,
+		mentionUsers,
 		canEdit,
 		canComment
 	});

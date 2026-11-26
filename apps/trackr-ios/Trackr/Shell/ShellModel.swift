@@ -178,6 +178,27 @@ final class ShellModel {
         }
     }
 
+    /// Jumps to a ticket from elsewhere (a `!` reference in a comment).
+    func showTicket(_ id: String) {
+        animate(Motion.panel) {
+            section = .tickets
+            search = ""
+            isSearching = false
+            selectedTicketID = id
+        }
+    }
+
+    /// Opens a project's screen from elsewhere (a `!` reference).
+    func showProject(_ id: String) {
+        animate(Motion.panel) {
+            section = .projects
+            search = ""
+            isSearching = false
+            selectedTaskID = nil
+            openProjectID = id
+        }
+    }
+
     func open(_ section: AppSection) {
         guard section != self.section else {
             // Tapping Projects again leaves an open project for the list.

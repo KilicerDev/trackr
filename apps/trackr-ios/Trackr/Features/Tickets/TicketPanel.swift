@@ -64,8 +64,12 @@ struct TicketPanel: View {
                     .scrollDismissesKeyboard(.interactively)
                     .safeAreaInset(edge: .bottom, spacing: 0) {
                         if extras?.canComment == true {
+                            // Customer-visible thread: `!` offers only this org's
+                            // tickets (web parity) — no internal tasks/projects.
                             CommentComposer(placeholder: "Antwort schreiben…",
-                                            internalNote: extras?.canInternalNote == true ? $isNote : nil) { text, files in
+                                            internalNote: extras?.canInternalNote == true ? $isNote : nil,
+                                            mentions: MentionScope(users: extras?.mentionUsers ?? [],
+                                                                   refTypes: [.ticket], refOrgId: ticket.orgId)) { text, files in
                                 try await store.reply(to: ticketID, body: text, internal: isNote, files: files)
                                 animate(Motion.panel) { proxy.scrollTo("bottom", anchor: .bottom) }
                             }
@@ -73,6 +77,7 @@ struct TicketPanel: View {
                     }
                 }
             }
+            .opensReferences()
             .task(id: ticketID) {
                 do { try await store.loadDetail(id: ticketID) }
                 catch where error.isCancellation {}
@@ -175,7 +180,9 @@ struct TicketPanelHeader: View {
 
     @Environment(Workspace.self) private var workspace
     @State private var subject = ""
+    /// Field text: mention/reference tokens shown as their display runs.
     @State private var description = ""
+    @State private var descriptionPicks = MentionDraft()
     @State private var menu: Menu?
     @FocusState private var focus: Field?
 
@@ -270,7 +277,7 @@ struct TicketPanelHeader: View {
         .onAppear(perform: syncDrafts)
         .onChange(of: ticket.id) { syncDrafts() }
         .onChange(of: ticket.subject) { if focus != .subject { subject = ticket.subject } }
-        .onChange(of: ticket.description) { if focus != .description { description = ticket.description ?? "" } }
+        .onChange(of: ticket.description) { if focus != .description { restoreDescription() } }
         .onChange(of: focus) { old, _ in commit(old) }
     }
 
@@ -284,7 +291,7 @@ struct TicketPanelHeader: View {
                 .focused($focus, equals: .description)
                 .lineLimit(1 ... 14)
         } else if !text.isEmpty {
-            Text(TaskPanelHeader.markdown(text))
+            Text(RichBody.attributed(text, size: 15, name: userName))
                 .font(.body15)
                 .foregroundStyle(Palette.inkSoft)
                 .tint(Palette.ink)
@@ -300,7 +307,15 @@ struct TicketPanelHeader: View {
 
     private func syncDrafts() {
         subject = ticket.subject
-        description = ticket.description ?? ""
+        restoreDescription()
+    }
+
+    private func restoreDescription() {
+        (description, descriptionPicks) = MentionDraft.restoring(ticket.description ?? "", name: userName)
+    }
+
+    private func userName(_ id: String) -> String? {
+        workspace.tickets.details[ticket.id]?.displayUser(id)?.name ?? workspace.tickets.users[id]?.name
     }
 
     private func commit(_ field: Field?) {
@@ -310,7 +325,7 @@ struct TicketPanelHeader: View {
             guard !new.isEmpty else { subject = ticket.subject; return }
             if new != ticket.subject { edit(TicketPatch(subject: new)) { $0.subject = new } }
         case .description:
-            let new = description.trimmingCharacters(in: .whitespacesAndNewlines)
+            let new = descriptionPicks.serialized(description).trimmingCharacters(in: .whitespacesAndNewlines)
             if new != (ticket.description ?? "") { edit(TicketPatch(description: new)) { $0.description = new } }
         case nil:
             break
@@ -472,7 +487,7 @@ struct TicketConversation: View {
                     Spacer(minLength: 6)
                     Text(date(message)).font(.geist(12.5)).foregroundStyle(Palette.secondary)
                 }
-                Text(TaskPanelHeader.markdown(message.body))
+                Text(RichBody.attributed(message.body, size: 14.5) { user($0)?.name })
                     .font(.geist(14.5))
                     .foregroundStyle(Palette.inkSoft)
                     .tint(Palette.ink)

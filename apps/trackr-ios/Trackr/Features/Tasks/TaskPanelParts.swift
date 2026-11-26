@@ -143,7 +143,7 @@ struct TaskActivityList: View {
             } content: {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(user(comment.user)?.name ?? "Unbekannt").font(.geist(14, .semibold)).foregroundStyle(Palette.ink)
-                    Text(TaskPanelHeader.markdown(comment.text))
+                    Text(RichBody.attributed(comment.text, size: 14.5) { user($0)?.name })
                         .font(.geist(14.5))
                         .foregroundStyle(Palette.inkSoft)
                         .tint(Palette.ink)
@@ -180,17 +180,35 @@ struct TaskActivityList: View {
 
 // MARK: - Composer
 
+/// Who `@` can reach and what `!` may reference in a composer — both come
+/// from the server's scoping (detail `mentionUsers`, permission-checked
+/// search), mirroring the web composer on the same surface.
+struct MentionScope {
+    var users: [API.MentionUser]
+    /// Empty turns the `!` picker off.
+    var refTypes: [API.RefType]
+    /// Keeps `!` to one org's tickets (customer-visible threads).
+    var refOrgId: String?
+}
+
 /// "Kommentar schreiben…" with the lime send button. With `internalNote`
 /// (tickets, staff only) a lock inside the field flips reply ↔ internal
 /// note; a note turns the field amber so it's never sent by mistake.
+/// With `mentions`, `@` and `!` at the caret open a picker above the field;
+/// picks show as `@Name` / `WEB-12` and are sent as the web's tokens.
 struct CommentComposer: View {
     var placeholder = "Kommentar schreiben…"
     var internalNote: Binding<Bool>?
+    var mentions: MentionScope?
     /// Text and picked files; files alone send "Anhang: name".
     let send: (String, [UploadFile]) async throws -> Void
 
+    @Environment(Workspace.self) private var workspace
     @Environment(OverlayCenter.self) private var overlays
     @State private var text = ""
+    @State private var selection: TextSelection?
+    @State private var picks = MentionDraft()
+    @State private var refResults: [API.RefCandidate] = []
     @State private var files: [UploadFile] = []
     @State private var isSending = false
     @FocusState private var focused: Bool
@@ -206,6 +224,9 @@ struct CommentComposer: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
+            if hasSuggestions {
+                suggestions.transition(.move(edge: .bottom).combined(with: .opacity))
+            }
             if !files.isEmpty {
                 StagedFiles(files: $files)
                     .padding(.horizontal, 4)
@@ -222,12 +243,133 @@ struct CommentComposer: View {
         }
         .animation(Motion.snappy, value: isNote)
         .animation(Motion.respecting(Motion.snappy), value: files.isEmpty)
+        .animation(Motion.respecting(Motion.snappy), value: hasSuggestions)
+        .onChange(of: text) { picks.prune(text) }
+        .task(id: refSearch) { await searchRefs() }
+    }
+
+    // MARK: Mentions
+
+    /// UTF-16 caret offset; the end when the field hasn't reported one.
+    private var caret: Int {
+        let length = text.utf16.count
+        guard let selection, case .selection(let range) = selection.indices,
+              range.upperBound <= text.endIndex else { return length }
+        return min(max(range.upperBound.utf16Offset(in: text), 0), length)
+    }
+
+    private var query: MentionDraft.Query? {
+        guard focused, let mentions, let query = MentionDraft.query(in: text, caret: caret) else { return nil }
+        if query.kind == .ref, mentions.refTypes.isEmpty { return nil }
+        return query
+    }
+
+    /// An internal note only reaches staff, so only staff are offered.
+    private var userSuggestions: [API.MentionUser] {
+        guard let query, query.kind == .mention, let mentions else { return [] }
+        let pool = isNote ? mentions.users.filter(\.isInternal) : mentions.users
+        let needle = query.text
+        let matches = needle.isEmpty ? pool : pool.filter {
+            $0.name.range(of: needle, options: [.caseInsensitive, .diacriticInsensitive]) != nil
+        }
+        return Array(matches.prefix(6))
+    }
+
+    private var refSuggestions: [API.RefCandidate] {
+        query?.kind == .ref ? Array(refResults.prefix(6)) : []
+    }
+
+    private var hasSuggestions: Bool { !userSuggestions.isEmpty || !refSuggestions.isEmpty }
+
+    /// The `!` query to search for (nil = no picker open).
+    private var refSearch: String? {
+        guard let query, query.kind == .ref else { return nil }
+        return query.text
+    }
+
+    private func searchRefs() async {
+        guard let search = refSearch, let mentions else { refResults = []; return }
+        try? await Task.sleep(for: .milliseconds(search.isEmpty ? 0 : 180))
+        guard !Task.isCancelled else { return }
+        do {
+            let found = try await workspace.client.refCandidates(query: search, types: mentions.refTypes, orgId: mentions.refOrgId)
+            guard !Task.isCancelled else { return }
+            refResults = found
+        } catch {
+            if !Task.isCancelled { refResults = [] }
+        }
+    }
+
+    private var suggestions: some View {
+        VStack(spacing: 0) {
+            ForEach(userSuggestions) { user in
+                suggestionRow { pick(user) } label: {
+                    Avatar(user: API.DisplayUser(name: user.name, color: user.color), size: 24)
+                    Text(user.name).font(.geist(14.5, .medium)).foregroundStyle(Palette.ink).lineLimit(1)
+                }
+            }
+            ForEach(refSuggestions) { ref in
+                suggestionRow { pick(ref) } label: {
+                    Image(systemName: Self.icon(ref.refType))
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(Palette.secondary)
+                        .frame(width: 24)
+                    Text(ref.displayId ?? "").font(.geist(13, .medium)).monospacedDigit().foregroundStyle(Palette.secondary)
+                    Text(ref.title).font(.geist(14.5)).foregroundStyle(Palette.ink).lineLimit(1)
+                }
+            }
+        }
+        .padding(6)
+        .background(Palette.raised, in: .rect(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Palette.hairline))
+        .shadow(color: .black.opacity(0.08), radius: 18, y: 6)
+        .animation(Motion.respecting(Motion.snappy), value: userSuggestions.map(\.id) + refSuggestions.map(\.id))
+    }
+
+    private func suggestionRow<Label: View>(
+        action: @escaping () -> Void, @ViewBuilder label: () -> Label
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                label()
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 42)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.pressSoft)
+    }
+
+    private static func icon(_ type: API.RefType?) -> String {
+        switch type {
+        case .ticket: "tray"
+        case .task: "checkmark.circle"
+        case .project: "folder"
+        case nil: "number"
+        }
+    }
+
+    private func pick(_ user: API.MentionUser) {
+        guard let query else { return }
+        place(picks.insertMention(user, replacing: query.range, in: text))
+    }
+
+    private func pick(_ ref: API.RefCandidate) {
+        guard let query, let inserted = picks.insertRef(ref, replacing: query.range, in: text) else { return }
+        place(inserted)
+    }
+
+    private func place(_ inserted: (text: String, caret: Int)) {
+        text = inserted.text
+        selection = TextSelection(insertionPoint: String.Index(utf16Offset: inserted.caret, in: inserted.text))
+        refResults = []
     }
 
     private var row: some View {
         HStack(alignment: .bottom, spacing: 10) {
             HStack(alignment: .bottom, spacing: 2) {
-                TextField(isNote ? "Interne Notiz (nur fürs Team)…" : placeholder, text: $text, axis: .vertical)
+                TextField(isNote ? "Interne Notiz (nur fürs Team)…" : placeholder, text: $text, selection: $selection, axis: .vertical)
                     .font(.body15)
                     .foregroundStyle(Palette.ink)
                     .lineLimit(1 ... 5)
@@ -291,7 +433,7 @@ struct CommentComposer: View {
     }
 
     private func submit() {
-        let typed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let typed = picks.serialized(text).trimmingCharacters(in: .whitespacesAndNewlines)
         // The server wants text; files alone say what they are.
         let body = typed.isEmpty ? "Anhang: " + files.map(\.name).joined(separator: ", ") : typed
         guard canSend else { return }
@@ -305,6 +447,7 @@ struct CommentComposer: View {
                     text = ""
                     files = []
                 }
+                picks.reset()
             } catch {
                 overlays.error(error)
             }

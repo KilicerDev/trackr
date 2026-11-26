@@ -71,7 +71,8 @@ struct TaskPanel: View {
                     .scrollDismissesKeyboard(.interactively)
                     .safeAreaInset(edge: .bottom, spacing: 0) {
                         if extras?.canComment == true {
-                            CommentComposer { text, files in
+                            CommentComposer(mentions: MentionScope(users: extras?.mentionUsers ?? [],
+                                                                   refTypes: [.task, .ticket, .project])) { text, files in
                                 try await store.comment(on: taskID, body: text, files: files)
                                 animate(Motion.panel) { proxy.scrollTo("bottom", anchor: .bottom) }
                             }
@@ -79,6 +80,7 @@ struct TaskPanel: View {
                     }
                 }
             }
+            .opensReferences()
             .task(id: taskID) {
                 // From memory if this task was opened within the last minute.
                 do { try await store.loadDetail(id: taskID) }
@@ -169,7 +171,9 @@ struct TaskPanelHeader: View {
 
     @Environment(Workspace.self) private var workspace
     @State private var title = ""
+    /// Field text: mention/reference tokens shown as their display runs.
     @State private var description = ""
+    @State private var descriptionPicks = MentionDraft()
     @State private var statusMenu = false
     @State private var priorityMenu = false
     @State private var tagMenu = false
@@ -256,7 +260,7 @@ struct TaskPanelHeader: View {
         .onAppear(perform: syncDrafts)
         .onChange(of: task.id) { syncDrafts() }
         .onChange(of: task.title) { if focus != .title { title = task.title } }
-        .onChange(of: task.description) { if focus != .description { description = task.description ?? "" } }
+        .onChange(of: task.description) { if focus != .description { restoreDescription() } }
         .onChange(of: focus) { old, _ in commit(old) }
     }
 
@@ -270,7 +274,7 @@ struct TaskPanelHeader: View {
                 .focused($focus, equals: .description)
                 .lineLimit(1 ... 14)
         } else if !text.isEmpty {
-            Text(Self.markdown(text))
+            Text(RichBody.attributed(text, size: 15, name: userName))
                 .font(.body15)
                 .foregroundStyle(Palette.inkSoft)
                 .tint(Palette.ink)
@@ -282,7 +286,15 @@ struct TaskPanelHeader: View {
 
     private func syncDrafts() {
         title = task.title
-        description = task.description ?? ""
+        restoreDescription()
+    }
+
+    private func restoreDescription() {
+        (description, descriptionPicks) = MentionDraft.restoring(task.description ?? "", name: userName)
+    }
+
+    private func userName(_ id: String) -> String? {
+        workspace.tasks.details[task.id]?.displayUser(id)?.name ?? workspace.tasks.users[id]?.name
     }
 
     private func commit(_ field: Field?) {
@@ -292,7 +304,7 @@ struct TaskPanelHeader: View {
             guard !new.isEmpty else { title = task.title; return }
             if new != task.title { edit(TaskPatch(title: new)) { $0.title = new } }
         case .description:
-            let new = description.trimmingCharacters(in: .whitespacesAndNewlines)
+            let new = descriptionPicks.serialized(description).trimmingCharacters(in: .whitespacesAndNewlines)
             if new != (task.description ?? "") { edit(TaskPatch(description: new)) { $0.description = new } }
         case nil:
             break
@@ -301,11 +313,6 @@ struct TaskPanelHeader: View {
 
     private var knownTags: [String] {
         Array(Set(workspace.tasks.tasks.flatMap { $0.tags ?? [] })).sorted()
-    }
-
-    static func markdown(_ text: String) -> AttributedString {
-        (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
-            ?? AttributedString(text)
     }
 }
 

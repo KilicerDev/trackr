@@ -4,12 +4,16 @@
 public protocol DisplayDirectory {
     var authors: [String: API.DisplayUser] { get }
     var assignableUsers: [API.PickerUser] { get }
+    var mentionUsers: [API.MentionUser]? { get }
 }
 
 extension DisplayDirectory {
     public func displayUser(_ id: String) -> API.DisplayUser? {
         if let author = authors[id] { return author }
-        return assignableUsers.first { $0.id == id }.map { API.DisplayUser(name: $0.name, color: $0.color) }
+        if let picker = assignableUsers.first(where: { $0.id == id }) {
+            return API.DisplayUser(name: picker.name, color: picker.color)
+        }
+        return mentionUsers?.first { $0.id == id }.map { API.DisplayUser(name: $0.name, color: $0.color) }
     }
 }
 
