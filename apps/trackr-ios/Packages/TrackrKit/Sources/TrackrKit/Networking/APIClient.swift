@@ -95,6 +95,13 @@ public actor APIClient {
         return try await perform(request, authenticated: authenticated, allowUnauthorized: allowUnauthorized)
     }
 
+    /// multipart/form-data POST (file uploads).
+    public func multipart(_ path: String, form: MultipartForm) async throws -> (Data, HTTPURLResponse) {
+        var request = try makeRequest("POST", path, query: [], body: form.body, authenticated: true)
+        request.setValue("multipart/form-data; boundary=\(form.boundary)", forHTTPHeaderField: "Content-Type")
+        return try await perform(request, authenticated: true, allowUnauthorized: false)
+    }
+
     // MARK: - Private
 
     private func send<T: Decodable, B: Encodable>(

@@ -15,6 +15,10 @@ public final class Workspace: Identifiable {
     public let tickets: TicketStore
     public let projects: ProjectStore
     public let savedViews: SavedViewStore
+    public let timer: TaskTimer
+    public let week: WeekStore
+    public let inbox: InboxStore
+    public let projectDetails: ProjectDetailStore
     public private(set) var me: API.Me?
     public private(set) var loadError: String?
 
@@ -29,6 +33,10 @@ public final class Workspace: Identifiable {
         tickets = TicketStore(client: client)
         projects = ProjectStore(client: client)
         savedViews = SavedViewStore(client: client)
+        timer = TaskTimer(host: client.baseURL, tasks: tasks)
+        week = WeekStore(client: client, tasks: tasks)
+        inbox = InboxStore(client: client)
+        projectDetails = ProjectDetailStore(client: client, tasks: tasks, projects: projects)
     }
 
     // MARK: - Live updates
@@ -47,7 +55,10 @@ public final class Workspace: Identifiable {
     }
 
     private func apply(_ batch: LiveUpdates.Batch) async {
-        if batch.inbox, let fresh = try? await client.me() { me = fresh }
+        if batch.inbox {
+            if let fresh = try? await client.me() { me = fresh }
+            if inbox.state != .idle { await inbox.load() }
+        }
         // Only lists the user has opened; the others load fresh when opened.
         if tasks.state != .idle {
             for id in batch.tasks { try? await tasks.refreshDetail(id: id) }

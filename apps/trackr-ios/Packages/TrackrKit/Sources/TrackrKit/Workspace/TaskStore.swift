@@ -56,6 +56,18 @@ public final class TaskStore {
         }
     }
 
+    /// Takes in tasks another endpoint delivered (the week's blocks): fresh
+    /// copies replace stale ones, unknown ones are added — nothing removed.
+    public func absorb(_ incoming: [API.Task]) {
+        for task in incoming {
+            if let index = tasks.firstIndex(where: { $0.id == task.id }) {
+                tasks[index] = task
+            } else {
+                tasks.append(task)
+            }
+        }
+    }
+
     /// The detail, from memory if fetched within the last minute.
     public func loadDetail(id: String) async throws {
         guard !detailTimes.isFresh(id) || details[id] == nil else { return }
@@ -108,8 +120,10 @@ public final class TaskStore {
 
     /// Creates a task (its checklist goes as a PATCH right after — the
     /// create endpoint has none) and fetches just that task onto the board.
-    public func create(_ task: NewTask, checklist: [API.ChecklistEntry] = []) async throws -> API.CreatedTask {
-        let created = try await client.createTask(task)
+    public func create(
+        _ task: NewTask, checklist: [API.ChecklistEntry] = [], files: [UploadFile] = []
+    ) async throws -> API.CreatedTask {
+        let created = try await client.createTask(task, files: files)
         if !checklist.isEmpty {
             try await client.updateTask(id: created.id, TaskPatch(checklist: checklist))
         }
@@ -118,8 +132,31 @@ public final class TaskStore {
     }
 
     /// Posts a comment and refetches only that task (its thread).
-    public func comment(on id: String, body: String) async throws {
-        try await client.commentOnTask(id: id, body: body)
+    public func comment(on id: String, body: String, files: [UploadFile] = []) async throws {
+        try await client.commentOnTask(id: id, body: body, files: files)
+        try await refreshDetail(id: id)
+    }
+
+    /// Adds files to the task, one upload each, then refetches it once —
+    /// also after a failed upload, so the ones that made it show up.
+    public func attach(_ files: [UploadFile], to id: String) async throws {
+        var failure: Error?
+        for file in files {
+            do { _ = try await client.uploadAttachment(file, to: .task, id: id) }
+            catch { failure = error; break }
+        }
+        try? await refreshDetail(id: id)
+        if let failure { throw failure }
+    }
+
+    public func deleteAttachment(_ attachmentID: String, from id: String) async throws {
+        try await client.deleteAttachment(id: attachmentID)
+        try await refreshDetail(id: id)
+    }
+
+    /// Logs time on a task and refetches only that task (sum + log entries).
+    public func logTime(on id: String, minutes: Int, day: String, note: String? = nil) async throws {
+        try await client.logTime(taskID: id, minutes: minutes, day: day, note: note)
         try await refreshDetail(id: id)
     }
 

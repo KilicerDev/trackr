@@ -1,6 +1,6 @@
 # trackr iOS (new)
 
-Native SwiftUI app for iPhone, iPhone Duo and iPad — one universal target.
+SwiftUI app for iPhone, iPhone Duo and iPad — one universal target, custom UI throughout.
 Successor of `../trackr-mobile-ios/`; both coexist until this one ships.
 
 Open `Trackr.xcodeproj`, pick the **Trackr** scheme and any simulator.
@@ -9,50 +9,76 @@ Open `Trackr.xcodeproj`, pick the **Trackr** scheme and any simulator.
 
 ```
 Trackr.xcodeproj           one app target, synchronized folders (no file lists)
-Trackr/                    the app — UI only
+Trackr/                    the app — UI only, fully custom ("Light Mono")
   App/                     entry point, RootView (launch → sign-in → shell)
-  Shell/                   adaptive navigation: AppSection (single list of
-                           destinations), AppShell, ListDetailSplit,
-                           SectionPlaceholder
-  Features/<Name>/         one folder per feature (SignIn, Settings, Tasks,
-                           Tickets, …): screen, card, row, detail
-  Design/                  trackr details on top of native iOS: taxonomy
-                           colors, mono font, StatusDot, PriorityBars,
-                           AvatarView, ProjectIcon, DueLabel, RelativeTime,
-                           TagChips, MarkdownText, ChecklistSection, errorAlert
-    Board/                 generic board + grouped list for any BoardItem,
-                           bucket headers, view-options menu, load overlay,
-                           InspectorStack, FoldState, ChoiceMenu
-  Resources/               assets, Info.plist
+  Shell/                   AppShell (top bar, icon rail on wide windows,
+                           floating dock on phones, detail panel placement,
+                           modal layer), ShellModel (section, search, open
+                           task/ticket, modals), AccountViews (account menu,
+                           settings, "coming soon" sections)
+  Features/<Name>/         one folder per feature (SignIn, Tasks, Tickets, …);
+                           boards share the generic `Board` (TaskBoard.swift)
+  Design/                  the design system: Theme (palette, Geist type,
+                           radii, motion), Controls (buttons, pills, chips,
+                           List/Board switch, toggles, check circle,
+                           progress), Avatar + LogoMark, Overlays (anchored
+                           popups + toasts), Pickers (calendar, duration,
+                           tags, FlowLayout), Formatting
+  Resources/               assets, Info.plist, Fonts (Geist, OFL)
 Packages/TrackrKit/        everything that isn't UI — builds/tests without a simulator
-  Networking/              APIClient (bearer auth, token rotation), APIError
+  Networking/              APIClient (bearer auth, token rotation, multipart),
+                           APIError
   API/                     one file per domain: `API.*` shapes + endpoints
   Taxonomy/                web taxonomy mirror (task/ticket/project), dates
   Session/                 AuthSession, accounts, Keychain, server address
   Workspace/               per-server state: Workspace, one store per domain
-                           (TaskStore, TicketStore, ProjectStore), Grouping
-                           (BoardItem, Bucket), LoadState
+                           (TaskStore, TicketStore, ProjectStore), TaskTimer,
+                           Grouping (BoardItem, Bucket), LoadState
 ```
 
 Rules of thumb:
 
-- **No device checks.** Layout follows the available width (size classes,
-  `NavigationSplitView`, `.sidebarAdaptable`). iPad windows resize and the
-  Duo folds at runtime, so "which device" is never the right question.
-- **New screen** → `Trackr/Features/<Name>/`, then route it in
-  `SectionScreen` (AppShell.swift). Navigation entries live only in
-  `AppSection`. List/detail screens wrap themselves in `ListDetailSplit`,
-  not a raw `NavigationSplitView` (it avoids a second sidebar toggle on iPad).
-- **New board section** → like Tasks/Tickets:
-  `TrackrKit`: `API/<Domain>.swift`, `Workspace/<Domain>Store.swift` (load,
-  optimistic edits) and a `BoardItem` conformance (groups, search, urgency;
-  tested). App: `<Name>Screen` wires `BoardView` / `GroupedList`,
-  `BoardOptionsMenu`, `LoadStateOverlay` and `InspectorStack` from
-  `Design/Board` — the domain only adds `<Name>Card`, `<Name>Row`,
-  `<Name>Detail`. `ListDetailSplit` is for plain list → detail sections.
-- **Look:** native iOS controls and system colors. trackr-specific are only
-  the accent, the web taxonomy colors and mono for keys/dates/counts — use
-  the `Design/` pieces instead of re-styling per screen.
+- **No native chrome.** No system tab bars, navigation bars, sheets, menus,
+  alerts or pickers — everything is drawn by `Design/`: dropdowns are
+  `.popup(isPresented:)` (rendered by `OverlayHost` at the window root, so
+  they're never clipped), errors are `OverlayCenter.error(_:)` toasts,
+  modals go through `ModalLayer`. System UI only where there's no custom
+  way in: browser sign-in, the photo/file pickers (`FilePickerButton`),
+  Quick Look for non-image attachments and the share sheet.
+- **Look:** colors, fonts, radii and springs only from `Theme.swift`
+  (`Palette`, `.geist(…)`, `Radius`, `Motion`). Animate with
+  `animate(…)` / `Motion.respecting(…)` so Reduce Motion is honored.
+  Light only (the design has no dark variant).
+- **No device checks.** Layout follows the window width:
+  `AppShell.wideMinWidth` switches rail/side panel ↔ dock/bottom sheet;
+  screens read `\.isWide`.
+- **New section** → `Trackr/Features/<Name>/`, case in `AppSection`, route
+  it in `AppShell.sectionScreen`; a detail panel is a `PanelItem` case.
+- **Attachments:** files come with the task/ticket detail (and per
+  comment/message); bytes load through `AttachmentCache` (bearer-auth
+  `GET /api/attachments/:id[?thumb]`). Adding to an existing item posts
+  to `/api/attachments`; comments and replies send files multipart.
+- **Week:** `WeekStore` holds one week of `schedule_block`s (tasks at a
+  time, own meetings/breaks/focus) from `GET /api/v1/week`; the tasks they
+  point at go into `TaskStore`. The grid's drag engine (`WeekDrag`) works
+  in the `weekSpace` coordinate space: long-press → drag moves, the bottom
+  grip resizes, cards from "Nicht eingeplant" drop in as new blocks.
+- **Island:** the pill in the top bar (`Shell/Island*.swift`). Compact it
+  shows one thing — auto-start prompt › fresh notification (5 s) › running
+  timer › today's progress; a tap opens a card (timer, notifications,
+  today) in the window's overlay layer, morphing out of the pill, so the
+  page never moves. `IslandModel.tick` (every 10 s while active) raises
+  "Jetzt geplant" when a task block of today begins and starts the timer
+  after 2 minutes without an answer (never over a running one).
+- **Projects:** the list and one project with six tabs. `ProjectDetailStore`
+  reads `GET /api/v1/projects/:id/workspace` (project, members, tasks, time
+  per person/week, entries, meeting notes, permissions) and files/history
+  separately; edits go through `PATCH /projects/:id`, `/members`,
+  `/archive`. Budget, goal date and per-project feature switches don't
+  exist on the server and aren't shown.
+- **Timer:** the server only stores time-log entries, so the running
+  stopwatch lives on the device (`TaskTimer`, per server, survives
+  relaunch); stopping logs the minutes via `POST /tasks/:id/time`.
 - **Go easy on the server.** Stores send one list request at a time, keep
   details for a minute (reopening or rotating costs nothing), and after a
   write refetch only the touched item — never the whole list. Explicit

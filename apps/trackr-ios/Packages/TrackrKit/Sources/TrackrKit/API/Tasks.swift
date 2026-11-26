@@ -45,6 +45,18 @@ extension API {
         public let date: String
         public let text: String
         public let createdAt: String?
+        /// Files attached to this comment.
+        public let files: [Attachment]?
+    }
+
+    /// One time-log entry: minutes on a calendar day.
+    public struct TimeLog: Codable, Sendable, Hashable {
+        public let user: String
+        /// Day, "yyyy-MM-dd".
+        public let date: String
+        public let minutes: Int
+        public let note: String?
+        public let createdAt: String?
     }
 
     public struct SourceTicket: Codable, Sendable, Hashable {
@@ -82,13 +94,17 @@ extension API {
         public var checklistTotal: Int?
         /// Day this task is planned into the caller's week, "yyyy-MM-dd".
         public var plannedFor: String?
+        /// Day, "yyyy-MM-dd".
+        public let startDate: String?
+        /// Detail only.
+        public let timeLogs: [TimeLog]?
         public let sourceTicket: SourceTicket?
 
         enum CodingKeys: String, CodingKey {
             case id = "uuid", key = "id"
             case title, status, priority, type, project, due, estimate, assignees, tags,
                  createdBy, createdAt, updated, description, checklist, comments, blocked,
-                 loggedMinutes, checklistDone, checklistTotal, plannedFor, sourceTicket
+                 loggedMinutes, checklistDone, checklistTotal, plannedFor, startDate, timeLogs, sourceTicket
         }
 
         // Typed views; unknown server values fall back instead of failing
@@ -105,6 +121,9 @@ extension API {
 
     public struct TaskDetail: Codable, Sendable {
         public let task: Task
+        /// Files on the task itself (newest first); comment files ride on
+        /// `task.comments[].files`.
+        public let attachments: [Attachment]?
         /// Display directory for creator, assignees, commenters.
         public let authors: [String: DisplayUser]
         public let assignableUsers: [PickerUser]
@@ -215,6 +234,23 @@ extension APIClient {
         try await post("/api/v1/tasks", body: task)
     }
 
+    /// Creates a task with files attached (multipart: the task as `payload`,
+    /// each file as an `attachments` part).
+    public func createTask(_ task: NewTask, files: [UploadFile]) async throws -> API.CreatedTask {
+        guard !files.isEmpty else { return try await createTask(task) }
+        var form = MultipartForm()
+        form.add(name: "payload", value: String(decoding: try JSONEncoder().encode(task), as: UTF8.self))
+        for file in files { form.add(name: "attachments", file: file) }
+        let (data, _) = try await multipart("/api/v1/tasks", form: form)
+        return try JSONDecoder().decode(API.CreatedTask.self, from: data)
+    }
+
+    /// Logs minutes on a calendar day ("yyyy-MM-dd").
+    public func logTime(taskID: String, minutes: Int, day: String, note: String? = nil) async throws {
+        struct Body: Encodable { let minutes: Int; let date: String; let note: String? }
+        let _: API.OK = try await post("/api/v1/tasks/\(taskID)/time", body: Body(minutes: minutes, date: day, note: note))
+    }
+
     public func tasks(scope: TaskScope) async throws -> API.TaskList {
         try await get("/api/v1/tasks", query: [URLQueryItem(name: "scope", value: scope.rawValue)])
     }
@@ -223,10 +259,18 @@ extension APIClient {
         try await get("/api/v1/tasks/\(id)")
     }
 
-    public func commentOnTask(id: String, body: String) async throws {
+    /// A comment, with files as multipart (`payload` + `attachments`).
+    public func commentOnTask(id: String, body: String, files: [UploadFile] = []) async throws {
         struct Body: Encodable { let body: String }
         struct Ignored: Decodable {}
-        let _: Ignored = try await post("/api/v1/tasks/\(id)/comments", body: Body(body: body))
+        guard !files.isEmpty else {
+            let _: Ignored = try await post("/api/v1/tasks/\(id)/comments", body: Body(body: body))
+            return
+        }
+        var form = MultipartForm()
+        form.add(name: "payload", value: String(decoding: try JSONEncoder().encode(Body(body: body)), as: UTF8.self))
+        for file in files { form.add(name: "attachments", file: file) }
+        _ = try await multipart("/api/v1/tasks/\(id)/comments", form: form)
     }
 
     public func updateTask(id: String, _ change: TaskPatch) async throws {

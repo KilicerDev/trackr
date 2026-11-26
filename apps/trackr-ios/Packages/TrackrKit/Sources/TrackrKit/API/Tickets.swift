@@ -58,6 +58,8 @@ extension API {
         public let meta: Meta?
         public let isInternalNote: Bool
         public let createdAt: String
+        /// Files sent with this message.
+        public let attachments: [Attachment]?
 
         public var isSystem: Bool { kind == "system" }
     }
@@ -78,6 +80,8 @@ extension API {
         public let ticket: Ticket
         /// Oldest first.
         public let messages: [TicketMessage]
+        /// Files on the ticket itself (newest first).
+        public let attachments: [Attachment]?
         public let authors: [String: DisplayUser]
         public let assignableUsers: [PickerUser]
         public let canEdit: Bool
@@ -90,8 +94,9 @@ extension API {
         public let id: String
     }
 
+    /// `{id, displayId}` — returned for new tasks and new tickets.
     public struct CreatedTask: Codable, Sendable {
-        /// Task UUID.
+        /// UUID.
         public let id: String
         public let displayId: String
     }
@@ -132,6 +137,28 @@ public struct TicketPatch: Encodable, Sendable {
     }
 }
 
+/// POST body for a new ticket. The caller becomes its customer; assignees
+/// only stick for agents of the organization (the server drops them otherwise).
+public struct NewTicket: Encodable, Sendable {
+    public var orgId: String
+    public var subject: String
+    public var description: String?
+    public var priority: TaskPriority.RawValue
+    public var category: TicketCategory.RawValue
+    public var assigneeIds: [String]?
+
+    public init(orgId: String, subject: String, description: String? = nil,
+                priority: TaskPriority = .medium, category: TicketCategory = .general,
+                assigneeIds: [String]? = nil) {
+        self.orgId = orgId
+        self.subject = subject
+        self.description = description
+        self.priority = priority.rawValue
+        self.category = category.rawValue
+        self.assigneeIds = assigneeIds
+    }
+}
+
 /// POST body for turning a ticket into a task.
 public struct TaskFromTicket: Encodable, Sendable {
     public var title: String
@@ -157,6 +184,16 @@ extension APIClient {
         try await get("/api/v1/tickets", query: [URLQueryItem(name: "segment", value: segment.rawValue)])
     }
 
+    /// Opens a ticket; with files it goes multipart (`payload` + `attachments`).
+    public func createTicket(_ ticket: NewTicket, files: [UploadFile] = []) async throws -> API.CreatedTask {
+        guard !files.isEmpty else { return try await post("/api/v1/tickets", body: ticket) }
+        var form = MultipartForm()
+        form.add(name: "payload", value: String(decoding: try JSONEncoder().encode(ticket), as: UTF8.self))
+        for file in files { form.add(name: "attachments", file: file) }
+        let (data, _) = try await multipart("/api/v1/tickets", form: form)
+        return try JSONDecoder().decode(API.CreatedTask.self, from: data)
+    }
+
     public func ticket(id: String) async throws -> API.TicketDetail {
         try await get("/api/v1/tickets/\(id)")
     }
@@ -178,11 +215,18 @@ extension APIClient {
     }
 
     /// A public reply, or a staff-only internal note.
-    public func postTicketMessage(id: String, body: String, internal: Bool) async throws -> API.Created {
+    /// With files it goes multipart (`payload` + `attachments`).
+    public func postTicketMessage(id: String, body: String, internal: Bool, files: [UploadFile] = []) async throws -> API.Created {
         struct Body: Encodable {
             let body: String
             let `internal`: Bool
         }
-        return try await post("/api/v1/tickets/\(id)/messages", body: Body(body: body, internal: `internal`))
+        let payload = Body(body: body, internal: `internal`)
+        guard !files.isEmpty else { return try await post("/api/v1/tickets/\(id)/messages", body: payload) }
+        var form = MultipartForm()
+        form.add(name: "payload", value: String(decoding: try JSONEncoder().encode(payload), as: UTF8.self))
+        for file in files { form.add(name: "attachments", file: file) }
+        let (data, _) = try await multipart("/api/v1/tickets/\(id)/messages", form: form)
+        return try JSONDecoder().decode(API.Created.self, from: data)
     }
 }

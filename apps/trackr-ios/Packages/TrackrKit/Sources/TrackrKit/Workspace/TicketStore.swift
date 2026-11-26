@@ -105,9 +105,33 @@ public final class TicketStore {
         }
     }
 
+    /// Opens a ticket and puts it into the list right away.
+    public func create(_ ticket: NewTicket, files: [UploadFile] = []) async throws -> API.CreatedTask {
+        let created = try await client.createTicket(ticket, files: files)
+        try await refreshDetail(id: created.id, insertIfNew: true)
+        return created
+    }
+
     /// Posts a reply or internal note, then refetches only this ticket.
-    public func reply(to id: String, body: String, internal: Bool) async throws {
-        _ = try await client.postTicketMessage(id: id, body: body, internal: `internal`)
+    public func reply(to id: String, body: String, internal: Bool, files: [UploadFile] = []) async throws {
+        _ = try await client.postTicketMessage(id: id, body: body, internal: `internal`, files: files)
+        try await refreshDetail(id: id)
+    }
+
+    /// Adds files to the ticket, one upload each, then refetches it once —
+    /// also after a failed upload, so the ones that made it show up.
+    public func attach(_ files: [UploadFile], to id: String) async throws {
+        var failure: Error?
+        for file in files {
+            do { _ = try await client.uploadAttachment(file, to: .ticket, id: id) }
+            catch { failure = error; break }
+        }
+        try? await refreshDetail(id: id)
+        if let failure { throw failure }
+    }
+
+    public func deleteAttachment(_ attachmentID: String, from id: String) async throws {
+        try await client.deleteAttachment(id: attachmentID)
         try await refreshDetail(id: id)
     }
 

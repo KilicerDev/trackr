@@ -2,6 +2,15 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<!-- Geist / Geist Mono (OFL, see Fonts/OFL.txt) — the web app's typeface. -->
+	<key>UIAppFonts</key>
+	<array>
+		<string>Geist.ttf</string>
+		<string>GeistMono.ttf</string>
+	</array>
+	<!-- The design exists in light only ("Light Mono"). -->
+	<key>UIUserInterfaceStyle</key>
+	<string>Light</string>
 	<!-- Plain-http dev servers on localhost / the LAN (self-hosted trackr). -->
 	<key>NSAppTransportSecurity</key>
 	<dict>

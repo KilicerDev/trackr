@@ -135,7 +135,12 @@ public struct Bucket<Item: BoardItem>: Identifiable, Sendable {
     /// Non-empty buckets in display order (workflow order for statuses,
     /// urgent first for priority, by name otherwise, unassigned last),
     /// items sorted by urgency.
-    public static func make(_ items: [Item], by grouping: Grouping, titles: GroupTitles = GroupTitles()) -> [Bucket] {
+    /// `order` sorts the items inside each bucket (default: most urgent first).
+    public static func make(
+        _ items: [Item], by grouping: Grouping, titles: GroupTitles = GroupTitles(),
+        order: ((Item, Item) -> Bool)? = nil
+    ) -> [Bucket] {
+        let order = order ?? Item.isMoreUrgent
         var byKind: [GroupKind: [Item]] = [:]
         for item in items {
             let kinds = grouping == .none ? [.all] : item.groups(by: grouping)
@@ -143,7 +148,7 @@ public struct Bucket<Item: BoardItem>: Identifiable, Sendable {
         }
         return byKind
             .map { kind, items in
-                Bucket(kind: kind, title: titles.title(for: kind), items: items.sorted(by: Item.isMoreUrgent))
+                Bucket(kind: kind, title: titles.title(for: kind), items: items.sorted(by: order))
             }
             .sorted { a, b in
                 switch (a.kind.rank, b.kind.rank) {

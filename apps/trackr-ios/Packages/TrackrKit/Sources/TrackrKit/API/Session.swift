@@ -48,7 +48,7 @@ extension API {
             public let quickCreate: QuickCreate
         }
 
-        public struct Org: Codable, Sendable, Identifiable {
+        public struct Org: Codable, Sendable, Hashable, Identifiable {
             public let id: String
             public let slug: String
             public let name: String
