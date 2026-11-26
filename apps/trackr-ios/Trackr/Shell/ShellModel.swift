@@ -15,7 +15,7 @@ enum AppSection: String, CaseIterable, Identifiable {
         case .week: "Meine Woche"
         case .chat: "Chat"
         case .projects: "Projekte"
-        case .notes: "Notizen"
+        case .notes: "Wissen"
         case .settings: "Einstellungen"
         }
     }
@@ -28,7 +28,7 @@ enum AppSection: String, CaseIterable, Identifiable {
         case .week: "calendar"
         case .chat: "bubble.left"
         case .projects: "folder"
-        case .notes: "doc.text"
+        case .notes: "books.vertical"
         case .settings: "gearshape"
         }
     }
@@ -71,6 +71,39 @@ struct LogTimeRequest: Identifiable, Equatable {
     var taskID: String?
 }
 
+/// A document in "Wissen": a note (quick or meeting) or a wiki page.
+enum DocumentRef: Hashable {
+    case note(String)
+    case wiki(String)
+
+    var id: String {
+        switch self {
+        case .note(let id), .wiki(let id): id
+        }
+    }
+}
+
+/// What "Neues Meeting" starts with (a project's notes tab presets it).
+struct NewMeetingRequest: Identifiable, Equatable {
+    let id = UUID()
+    var projectID: String?
+    var taskID: String?
+}
+
+/// "Ins Wiki übernehmen" for one of my notes.
+struct PublishRequest: Identifiable, Equatable {
+    let id = UUID()
+    let noteID: String
+}
+
+/// A name to type: a new wiki page or folder (in `folderID`).
+struct NameRequest: Identifiable, Equatable {
+    enum Purpose: Equatable { case newWikiPage, newWikiFolder }
+    let id = UUID()
+    let purpose: Purpose
+    var folderID: String?
+}
+
 /// Window-wide UI state: section, search, the open task, modals.
 @Observable @MainActor
 final class ShellModel {
@@ -89,6 +122,13 @@ final class ShellModel {
     var openProjectID: String?
     /// "Zeit buchen" in a project.
     var logTime: LogTimeRequest?
+    /// The document open in "Wissen" (nil = the list).
+    var openDocument: DocumentRef?
+    /// Just created: the document screen focuses its empty title.
+    var freshDocument: DocumentRef?
+    var newMeeting: NewMeetingRequest?
+    var publish: PublishRequest?
+    var nameRequest: NameRequest?
     /// An image attachment in the full-window viewer.
     var lightbox: API.Attachment?
     /// A downloaded file in Quick Look.
@@ -114,6 +154,18 @@ final class ShellModel {
         }
     }
 
+    /// Opens a document in Wissen from anywhere (a project's meetings, a new note).
+    func showDocument(_ ref: DocumentRef) {
+        animate(Motion.panel) {
+            if section != .notes {
+                section = .notes
+                search = ""
+                isSearching = false
+            }
+            openDocument = ref
+        }
+    }
+
     /// Jumps to a task from elsewhere (a ticket's linked task).
     func showTask(_ id: String) {
         animate(Motion.panel) {
@@ -132,6 +184,10 @@ final class ShellModel {
                     openProjectID = nil
                     selectedTaskID = nil
                 }
+            }
+            // Same for an open document in Wissen.
+            if section == .notes, openDocument != nil {
+                animate(Motion.panel) { openDocument = nil }
             }
             return
         }

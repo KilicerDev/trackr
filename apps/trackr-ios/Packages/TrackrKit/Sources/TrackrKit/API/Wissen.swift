@@ -48,6 +48,8 @@ extension API {
         public let bodyHtml: String
         public let documentId: String?
         public let role: NoteRole?
+        /// Only the owner may delete, pin or move it to the wiki.
+        public let isOwner: Bool?
         /// ISO-8601 timestamp, meetings only.
         public let meetingDate: String?
         public let projectId: String?
@@ -226,5 +228,28 @@ extension APIClient {
 
     public func moveWikiPage(id: String, parentId: String?, orderedIds: [String]) async throws {
         let _: API.OK = try await post("/api/v1/wiki/\(id)/move", body: Move(parentId: parentId, orderedIds: orderedIds))
+    }
+}
+
+// MARK: - Local updates
+
+extension API.NoteDocument {
+    /// A copy after a successful rename or date change (keeps screens in step without a refetch).
+    public func with(title: String? = nil, meetingDate: String? = nil, pinned: Bool? = nil) -> Self {
+        Self(
+            id: id, kind: kind, title: title ?? self.title, icon: icon, pinned: pinned ?? self.pinned,
+            bodyHtml: bodyHtml, documentId: documentId, role: role, isOwner: isOwner,
+            meetingDate: meetingDate ?? self.meetingDate,
+            projectId: projectId, taskId: taskId, updatedAt: updatedAt
+        )
+    }
+}
+
+extension API.WikiPage {
+    public func with(title: String) -> Self {
+        Self(
+            id: id, title: title, icon: icon, isFolder: isFolder, bodyHtml: bodyHtml,
+            documentId: documentId, updatedAt: updatedAt
+        )
     }
 }

@@ -46,6 +46,7 @@ export const GET: RequestHandler = async ({ locals, params }) => {
 			bodyHtml,
 			documentId,
 			role,
+			isOwner: note.ownerId === user.id,
 			meetingDate: note.meetingDate?.toISOString() ?? null,
 			projectId: note.projectId,
 			taskId: note.taskId,

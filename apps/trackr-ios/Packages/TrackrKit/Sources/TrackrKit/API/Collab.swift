@@ -19,7 +19,7 @@ extension APIClient {
     }
 
     /// ws(s)://<host>/collab — the server shares its HTTP port with the socket.
-    public func collabSocketURL(path: String = "/collab") -> URL? {
+    public nonisolated func collabSocketURL(path: String = "/collab") -> URL? {
         guard var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false) else { return nil }
         components.scheme = components.scheme == "http" ? "ws" : "wss"
         components.path = path

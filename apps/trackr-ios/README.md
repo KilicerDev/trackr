@@ -76,6 +76,16 @@ Rules of thumb:
   separately; edits go through `PATCH /projects/:id`, `/members`,
   `/archive`. Budget, goal date and per-project feature switches don't
   exist on the server and aren't shown.
+- **Wissen** (notes, meetings, wiki): `WissenStore` holds the lists
+  (`/api/v1/notes/list`, `/api/v1/wiki`) and patches them in place after
+  writes. A document's body is live over Hocuspocus (`/collab`, token from
+  `GET /api/v1/collab-token`): `CollabEngine` runs the web's own yjs +
+  y-prosemirror + editor schema in JavaScriptCore (no WebView), so what the
+  app writes is exactly what the web editor writes; `DocumentBlocks` turns
+  the document into native blocks (`Features/Wissen/DocumentBody.swift`).
+  The engine bundle is generated — after changing the web editor schema
+  run `bun run collab:engine` in `web/` (a web test fails when it's stale).
+  "Ins Wiki übernehmen" re-points the note's document to a new wiki page.
 - **Timer:** the server only stores time-log entries, so the running
   stopwatch lives on the device (`TaskTimer`, per server, survives
   relaunch); stopping logs the minutes via `POST /tasks/:id/time`.

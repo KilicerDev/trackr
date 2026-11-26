@@ -102,6 +102,7 @@ struct AppShell: View {
             case .tickets: TicketsScreen()
             case .week: WeekScreen()
             case .projects: ProjectsSection()
+            case .notes: WissenSection()
             case .settings: SettingsScreen()
             default: ComingSoonScreen(section: shell.section)
             }
@@ -185,6 +186,21 @@ struct AppShell: View {
         ModalLayer(isPresented: shell.logTime != nil, dismiss: { shell.logTime = nil }) {
             if let request = shell.logTime {
                 LogTimeModal(request: request)
+            }
+        }
+        ModalLayer(isPresented: shell.newMeeting != nil, dismiss: { shell.newMeeting = nil }) {
+            if let request = shell.newMeeting {
+                NewMeetingModal(request: request)
+            }
+        }
+        ModalLayer(isPresented: shell.publish != nil, dismiss: { shell.publish = nil }) {
+            if let request = shell.publish {
+                PublishModal(request: request)
+            }
+        }
+        ModalLayer(isPresented: shell.nameRequest != nil, dismiss: { shell.nameRequest = nil }) {
+            if let request = shell.nameRequest {
+                NameModal(request: request)
             }
         }
         ModalLayer(isPresented: shell.isAddingWorkspace, dismiss: { shell.isAddingWorkspace = false }) {
@@ -314,7 +330,7 @@ struct TopBar: View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass").font(.system(size: 14, weight: .medium)).foregroundStyle(Palette.secondary)
             @Bindable var shell = shell
-            TextField(shell.section == .tickets ? "Tickets durchsuchen…" : shell.section == .projects ? "Projekte durchsuchen…" : "Aufgaben durchsuchen…", text: $shell.search)
+            TextField(searchPrompt, text: $shell.search)
                 .font(.geist(15))
                 .focused($searchFocused)
                 .submitLabel(.search)
@@ -340,6 +356,15 @@ struct TopBar: View {
         .background(Palette.fill, in: .capsule)
         .matchedGeometryEffect(id: "search", in: namespace)
         .onAppear { searchFocused = true }
+    }
+
+    private var searchPrompt: String {
+        switch shell.section {
+        case .tickets: "Tickets durchsuchen…"
+        case .projects: "Projekte durchsuchen…"
+        case .notes: "Wissen durchsuchen…"
+        default: "Aufgaben durchsuchen…"
+        }
     }
 
     private func startSearch() {

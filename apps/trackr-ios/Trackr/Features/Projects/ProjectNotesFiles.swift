@@ -3,14 +3,14 @@ import TrackrKit
 
 // MARK: - Notizen
 
-/// Meeting notes linked to the project: list and the open one (read-only;
-/// notes are edited on the web).
+/// Meeting notes linked to the project: list and the open one, live (the
+/// same native document view as in Wissen).
 struct ProjectNotesTab: View {
     let data: API.ProjectWorkspace
     let tasks: [API.Task]
 
     @Environment(Workspace.self) private var workspace
-    @Environment(OverlayCenter.self) private var overlays
+    @Environment(ShellModel.self) private var shell
     @Environment(\.isWide) private var isWide
     @State private var selected: String?
 
@@ -66,18 +66,16 @@ struct ProjectNotesTab: View {
             }
             HStack {
                 Button {
-                    overlays.toast("Meeting-Notizen legst du vorerst im Web an")
+                    animate(Motion.panel) { shell.newMeeting = NewMeetingRequest(projectID: data.project.id) }
                 } label: {
-                    Label("Neue Notiz", systemImage: "plus")
+                    Label("Neues Meeting", systemImage: "plus")
                         .font(.geist(14, .semibold))
                         .foregroundStyle(Palette.ink)
                         .padding(.horizontal, 14)
                         .frame(height: 38)
                         .background(Palette.fill, in: .capsule)
-                        .opacity(0.45)
                 }
                 .buttonStyle(.press)
-                .accessibilityLabel("Neue Notiz, noch nicht verfügbar")
                 Spacer()
             }
             .padding(.top, 4)
@@ -113,27 +111,16 @@ struct NoteDetailCard: View {
 
     @Environment(Workspace.self) private var workspace
     @Environment(ShellModel.self) private var shell
-    @State private var failed = false
 
     var body: some View {
-        let note = workspace.projectDetails.notes[meeting.id]
         VStack(alignment: .leading, spacing: 16) {
-            if let updated = Timestamp.date(from: note?.updatedAt ?? meeting.updatedAt) {
+            if let updated = Timestamp.date(from: meeting.updatedAt) {
                 Text("Zuletzt bearbeitet \(TicketFacts.relative(updated) ?? "")")
                     .font(.geist(12.5)).foregroundStyle(Palette.secondary)
             }
-            if let note {
-                Text(NoteHTML.render(note.bodyHtml))
-                    .font(.body15)
-                    .foregroundStyle(Palette.inkSoft)
-                    .tint(Palette.ink)
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            } else if failed {
-                Text("Notiz konnte nicht geladen werden.").font(.geist(14)).foregroundStyle(Palette.tertiary)
-            } else {
-                BusyDots().padding(.vertical, 20)
-            }
+            InlineDocument(ref: .note(meeting.id))
+                .id(meeting.id)
+            CardLink(title: "In Wissen öffnen") { shell.showDocument(.note(meeting.id)) }
             if !tasks.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Aufgaben aus dieser Notiz").font(.label14).foregroundStyle(Palette.ink)
@@ -163,10 +150,6 @@ struct NoteDetailCard: View {
                 Text("\(WeekFacts.weekday(Day.string(from: date))) \(Format.day(date)) · \(WeekFacts.clock(WeekFacts.nowMinute(date)))")
                     .font(.geist(13)).foregroundStyle(Palette.secondary)
             }
-        }
-        .task(id: meeting.id) {
-            do { try await workspace.projectDetails.loadNote(meeting.id) }
-            catch { failed = true }
         }
     }
 }

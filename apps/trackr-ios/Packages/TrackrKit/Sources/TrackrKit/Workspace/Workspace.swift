@@ -19,10 +19,15 @@ public final class Workspace: Identifiable {
     public let week: WeekStore
     public let inbox: InboxStore
     public let projectDetails: ProjectDetailStore
+    /// Notes, meetings and the wiki ("Wissen").
+    public let wissen: WissenStore
     public private(set) var me: API.Me?
     public private(set) var loadError: String?
 
     @ObservationIgnored private var live: LiveUpdates?
+    /// One JavaScriptCore engine for every open document (loading it costs
+    /// more than opening a document in it).
+    @ObservationIgnored private var engine: CollabEngine?
 
     public nonisolated var host: URL { client.baseURL }
     public nonisolated var id: URL { host }
@@ -37,6 +42,23 @@ public final class Workspace: Identifiable {
         week = WeekStore(client: client, tasks: tasks)
         inbox = InboxStore(client: client)
         projectDetails = ProjectDetailStore(client: client, tasks: tasks, projects: projects)
+        wissen = WissenStore(client: client)
+    }
+
+    // MARK: - Documents
+
+    /// A live session for a wiki page's or note's document (`documentId`).
+    /// Call `start()` on it to connect; `stop()` when the document closes.
+    public func collabSession(documentID: String) throws -> CollabSession {
+        if engine == nil { engine = try CollabEngine() }
+        let client = client
+        guard let socket = client.collabSocketURL() else { throw URLError(.badURL) }
+        return CollabSession(
+            engine: engine!,
+            documentName: documentID,
+            token: { try await client.collabToken().token },
+            connect: { WebSocketCollabTransport(url: socket) }
+        )
     }
 
     // MARK: - Live updates
