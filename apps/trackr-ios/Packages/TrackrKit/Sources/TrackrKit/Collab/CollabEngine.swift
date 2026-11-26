@@ -73,9 +73,11 @@ public actor CollabEngine {
         _ = try? call("close", handle.raw)
     }
 
-    /// Apply an update that came from the server. Never produces an outgoing update.
-    public func applyRemote(_ handle: Handle, update: Data) throws {
-        try call("applyRemote", handle.raw, update.base64EncodedString())
+    /// Apply an update that came from the server. Never produces an outgoing
+    /// update. Returns whether it changed anything (the server echoes our own).
+    @discardableResult
+    public func applyRemote(_ handle: Handle, update: Data) throws -> Bool {
+        try call("applyRemote", handle.raw, update.base64EncodedString()).toBool()
     }
 
     public func stateVector(_ handle: Handle) throws -> Data {
@@ -99,6 +101,30 @@ public actor CollabEngine {
         let json = String(decoding: try JSONEncoder().encode(document), as: UTF8.self)
         let update = try decode(call("write", handle.raw, json))
         return update.isEmpty ? nil : update
+    }
+
+    public struct UndoResult: Sendable {
+        /// The update to send, nil when there was nothing to undo/redo.
+        public let update: Data?
+        public let canUndo: Bool
+        public let canRedo: Bool
+    }
+
+    /// Revert this client's last change (typing within half a second is one step).
+    public func undo(_ handle: Handle) throws -> UndoResult { try history("undo", handle) }
+    public func redo(_ handle: Handle) throws -> UndoResult { try history("redo", handle) }
+
+    /// End the current undo step (toolbar actions are steps of their own).
+    public func stopCapturing(_ handle: Handle) {
+        _ = try? call("stopCapturing", handle.raw)
+    }
+
+    private func history(_ name: String, _ handle: Handle) throws -> UndoResult {
+        struct Raw: Decodable { let update: String; let canUndo: Bool; let canRedo: Bool }
+        let json = try call(name, handle.raw).toString() ?? "{}"
+        let raw = try JSONDecoder().decode(Raw.self, from: Data(json.utf8))
+        let update = raw.update.isEmpty ? nil : Data(base64Encoded: raw.update)
+        return UndoResult(update: update, canUndo: raw.canUndo, canRedo: raw.canRedo)
     }
 
     public func schemaInfo() throws -> (nodes: [String], marks: [String]) {

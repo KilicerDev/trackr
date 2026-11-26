@@ -9,8 +9,11 @@
 //  made it stays, read-only.
 //
 
+import OSLog
 import SwiftUI
 import TrackrKit
+
+private let log = Logger(subsystem: "com.kilicer.trackr", category: "collab")
 
 @Observable @MainActor
 final class OpenDocument {
@@ -29,6 +32,10 @@ final class OpenDocument {
     private(set) var page: API.WikiPage?
     private(set) var document: DocumentNode?
     private(set) var readOnly = true
+    /// The session version `document` reflects (see CollabSession.write(_:basedOn:)).
+    private(set) var version = 0
+    /// The open editor hears about others' changes (and rebases on them).
+    @ObservationIgnored var onRemoteChange: ((DocumentNode, Int) -> Void)?
 
     private var session: CollabSession?
     private var listener: Task<Void, Never>?
@@ -42,6 +49,8 @@ final class OpenDocument {
     var updatedAt: String? { note?.updatedAt ?? page?.updatedAt }
     var blocks: [DocumentBlock] { document?.blocks ?? [] }
     var canEdit: Bool { !readOnly && status == .live }
+    /// Writable document whose connection may be blinking: the editor stays.
+    var isWritable: Bool { !readOnly && (status == .live || status == .reconnecting) }
 
     // MARK: Lifecycle
 
@@ -93,13 +102,23 @@ final class OpenDocument {
 
     private func handle(_ event: CollabSession.Event) {
         switch event {
-        case .synced(let doc, let readOnly):
+        case .synced(_, _, let v): log.debug("synced v\(v)")
+        case .changed(_, let v): log.debug("changed v\(v)")
+        case .disconnected: log.notice("disconnected")
+        case .failed(let reason): log.error("failed: \(reason)")
+        }
+        switch event {
+        case .synced(let doc, let readOnly, let version):
             self.readOnly = readOnly || note?.role == .read
+            self.version = version
+            onRemoteChange?(doc, version)
             animate(Motion.fade) {
                 document = doc
                 status = .live
             }
-        case .changed(let doc):
+        case .changed(let doc, let version):
+            self.version = version
+            onRemoteChange?(doc, version)
             animate(Motion.fade) { document = doc }
         case .disconnected:
             if document != nil { status = .reconnecting }
@@ -127,11 +146,41 @@ final class OpenDocument {
         guard toggled != document else { return }
         self.document = toggled
         do {
-            try await session.write(toggled)
+            try await session.write(toggled, basedOn: version)
+        } catch let stale as CollabSession.Stale {
+            // Others changed it meanwhile: tick on top of their version.
+            let retry = stale.latest.togglingTask(forBlockAt: block.path)
+            self.document = retry
+            self.version = stale.version
+            try await session.write(retry, basedOn: stale.version)
         } catch {
             self.document = document
             throw error
         }
+    }
+
+    /// The editor's writes: made on `version`; throws CollabSession.Stale
+    /// when others changed the document since.
+    func write(_ edited: DocumentNode, basedOn version: Int) async throws {
+        guard let session else { return }
+        try await session.write(edited, basedOn: version)
+        document = edited
+    }
+
+    func undo() async throws -> DocumentNode? {
+        guard let doc = try await session?.undo() else { return nil }
+        document = doc
+        return doc
+    }
+
+    func redo() async throws -> DocumentNode? {
+        guard let doc = try await session?.redo() else { return nil }
+        document = doc
+        return doc
+    }
+
+    func endUndoStep() async {
+        await session?.endUndoStep()
     }
 
     /// Keep the header in step after a rename or date change.

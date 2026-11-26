@@ -23,6 +23,8 @@ struct DocumentScreen: View {
     @State private var dayMenu = false
     /// Created a moment ago with "+": the placeholder title isn't shown as text.
     @State private var isFresh = false
+    @State private var editor = EditorState()
+    @State private var editorHeight: CGFloat = 120
 
     init(ref: DocumentRef, showsBack: Bool = false) {
         self.ref = ref
@@ -223,7 +225,19 @@ struct DocumentScreen: View {
                 .background(Palette.note, in: .rect(cornerRadius: 12))
                 .accessibilityHint(reason)
             }
-            if doc.document != nil, !doc.blocks.isEmpty {
+            if doc.isWritable, let document = doc.document ?? Optional(DocumentNode(type: "doc")) {
+                DocumentEditor(doc: doc, initial: document, state: editor, height: $editorHeight)
+                    .frame(minHeight: editorHeight, alignment: .top)
+                    .overlay(alignment: .topLeading) {
+                        if editor.isEmpty {
+                            Text("Schreib los…")
+                                .font(.geist(DocumentType.bodySize))
+                                .foregroundStyle(Palette.tertiary)
+                                .allowsHitTesting(false)
+                        }
+                    }
+                    .transition(.opacity)
+            } else if doc.document != nil, !doc.blocks.isEmpty {
                 DocumentBody(blocks: doc.blocks, canToggle: doc.canEdit) { block in
                     Task {
                         do { try await doc.toggleTask(block) } catch { overlays.error(error) }
@@ -232,7 +246,7 @@ struct DocumentScreen: View {
             } else if doc.status == .loading {
                 DocumentSkeleton().transition(.opacity)
             } else {
-                Text(doc.canEdit ? "Noch leer. Schreiben kommt als Nächstes in die App – bis dahin im Web." : "Dieses Dokument ist leer.")
+                Text("Dieses Dokument ist leer.")
                     .font(.body15)
                     .foregroundStyle(Palette.tertiary)
             }

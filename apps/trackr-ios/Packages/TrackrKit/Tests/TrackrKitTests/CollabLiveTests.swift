@@ -26,7 +26,7 @@ struct CollabLiveTests {
         )
         var events = try await session.start().makeAsyncIterator()
 
-        guard case .synced(let initial, let readOnly) = await events.next() else {
+        guard case .synced(let initial, let readOnly, _) = await events.next() else {
             Issue.record("did not sync"); return
         }
         print("live: synced, \(initial.content?.count ?? 0) blocks, readOnly=\(readOnly)")
@@ -40,7 +40,7 @@ struct CollabLiveTests {
         // Wait for the web peer's answer.
         var answered: DocumentNode?
         while let event = await events.next() {
-            if case .changed(let doc) = event, doc.plainText.contains("web:\(marker)") { answered = doc; break }
+            if case .changed(let doc, _) = event, doc.plainText.contains("web:\(marker)") { answered = doc; break }
         }
         let withAnswer = try #require(answered)
         #expect(withAnswer.plainText.contains("ios:\(marker)"))

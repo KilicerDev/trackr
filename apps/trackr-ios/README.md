@@ -86,6 +86,16 @@ Rules of thumb:
   The engine bundle is generated — after changing the web editor schema
   run `bun run collab:engine` in `web/` (a web test fails when it's stale).
   "Ins Wiki übernehmen" re-points the note's document to a new wiki page.
+  Writable documents open in `DocumentEditor` (one TextKit 2 text view):
+  structure rides on the text as attributes (`EditorText`), Return /
+  Backspace / toolbar / markdown shortcuts go through `EditorCommands`,
+  `BlockFragment` draws bullets, numbers, checkboxes, quote rules and code
+  boxes. Every change is written at once *with the version it was made on*;
+  if others changed the document meanwhile the session refuses it
+  (`CollabSession.Stale`) and the editor replays its change on top (never
+  overwriting theirs). Hocuspocus echoes updates to their sender — the
+  engine reports whether an update changed anything, so echoes don't count.
+  Undo/redo is Yjs' (only this client's own changes).
 - **Timer:** the server only stores time-log entries, so the running
   stopwatch lives on the device (`TaskTimer`, per server, survives
   relaunch); stopping logs the minutes via `POST /tasks/:id/time`.

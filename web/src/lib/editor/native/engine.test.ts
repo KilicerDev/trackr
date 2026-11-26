@@ -20,11 +20,14 @@ const schema = getSchema(collabSchemaExtensions);
 type Engine = {
 	open(): number;
 	close(h: number): void;
-	applyRemote(h: number, b64: string): void;
+	applyRemote(h: number, b64: string): boolean;
 	stateVector(h: number): string;
 	diff(h: number, sv: string): string;
 	read(h: number): string;
 	write(h: number, json: string): string;
+	undo(h: number): string;
+	redo(h: number): string;
+	stopCapturing(h: number): void;
 	schemaInfo(): string;
 };
 
@@ -234,6 +237,50 @@ describe('collab engine ↔ web', () => {
 			C.write(h, JSON.stringify({ type: 'doc', content: [p({ type: 'horizontalRule' })] }))
 		).toThrow();
 		C.close(h);
+	});
+
+	test('undo reverts only this client, never what others wrote', () => {
+		const h = C.open();
+		const web = new Y.Doc();
+		Y.applyUpdate(
+			web,
+			bytes(C.write(h, JSON.stringify({ type: 'doc', content: [p(text('basis'))] })))
+		);
+		C.stopCapturing(h);
+
+		const mine = JSON.parse(C.read(h));
+		mine.content.push(p(text('meins')));
+		Y.applyUpdate(web, bytes(C.write(h, JSON.stringify(mine))));
+
+		// Someone else appends on the web.
+		const frag = web.getXmlFragment(COLLAB_FIELD);
+		const theirs = new Y.XmlElement('paragraph');
+		theirs.insert(0, [new Y.XmlText('fremd')]);
+		frag.insert(frag.length, [theirs]);
+		C.applyRemote(h, b64(Y.encodeStateAsUpdate(web, bytes(C.stateVector(h)))));
+
+		const undone = JSON.parse(C.undo(h));
+		expect(undone.update.length).toBeGreaterThan(0);
+		expect(undone.canRedo).toBe(true);
+		Y.applyUpdate(web, bytes(undone.update));
+		const texts = (d: { content: { content?: { text: string }[] }[] }) =>
+			d.content.map((n) => n.content?.[0]?.text ?? '');
+		expect(texts(JSON.parse(C.read(h)))).toEqual(['basis', 'fremd']);
+		expect(texts(webJSON(web) as never)).toEqual(['basis', 'fremd']);
+
+		C.redo(h);
+		expect(texts(JSON.parse(C.read(h)))).toEqual(['basis', 'meins', 'fremd']);
+		C.close(h);
+	});
+
+	test('an echoed update is recognised as no change', () => {
+		const h = C.open();
+		const update = C.write(h, JSON.stringify({ type: 'doc', content: [p(text('eins'))] }));
+		expect(C.applyRemote(h, update)).toBe(false);
+		const other = C.open();
+		expect(C.applyRemote(other, update)).toBe(true);
+		C.close(h);
+		C.close(other);
 	});
 
 	test('invalid structure is rejected and leaves the document untouched', () => {

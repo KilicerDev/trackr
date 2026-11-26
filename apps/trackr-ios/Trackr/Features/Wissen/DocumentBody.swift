@@ -290,7 +290,7 @@ private func attachmentID(from src: String) -> String? {
     return id.isEmpty ? nil : String(id)
 }
 
-private struct DocumentImage: View {
+struct DocumentImage: View {
     let src: String
     let alt: String?
 
@@ -358,7 +358,7 @@ private struct DocumentImage: View {
     }
 }
 
-private struct DocumentFileChip: View {
+struct DocumentFileChip: View {
     let id: String
     let filename: String
     let size: Int
@@ -416,7 +416,7 @@ private struct DocumentFileChip: View {
 
 // MARK: - Tables
 
-private struct DocumentTable: View {
+struct DocumentTable: View {
     let rows: [[[InlineRun]]]
     let headerRow: Bool
 

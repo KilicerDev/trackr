@@ -20,6 +20,7 @@ struct AppShell: View {
     @State private var shell = ShellModel()
     @State private var overlays = OverlayCenter()
     @State private var island = IslandModel()
+    @State private var keyboardUp = false
     @Namespace private var islandNamespace
 
     static let wideMinWidth: CGFloat = 760
@@ -46,7 +47,8 @@ struct AppShell: View {
                         sectionScreen
                     }
                     .overlay(alignment: .bottom) {
-                        if shell.panelItem == nil {
+                        // Out of the way while typing (it would ride on the keyboard).
+                        if shell.panelItem == nil, !keyboardUp {
                             TabDock(sections: visibleSections.filter { $0 != .settings })
                                 .ignoresSafeArea(.keyboard)
                                 .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -89,6 +91,12 @@ struct AppShell: View {
             if scenePhase == .active { workspace.startLiveUpdates() } else { workspace.stopLiveUpdates() }
         }
         .onDisappear { workspace.stopLiveUpdates() }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            animate(Motion.snappy) { keyboardUp = true }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            animate(Motion.snappy) { keyboardUp = false }
+        }
         .onChange(of: visibleSections) {
             if !visibleSections.contains(shell.section) { shell.section = .tasks }
         }

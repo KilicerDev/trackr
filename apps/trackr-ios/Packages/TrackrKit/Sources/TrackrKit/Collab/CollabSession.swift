@@ -14,9 +14,9 @@ import Foundation
 public actor CollabSession {
     public enum Event: Sendable, Equatable {
         /// First full state after (re)connecting.
-        case synced(DocumentNode, readOnly: Bool)
+        case synced(DocumentNode, readOnly: Bool, version: Int)
         /// Someone else changed the document.
-        case changed(DocumentNode)
+        case changed(DocumentNode, version: Int)
         /// Lost the connection; retrying.
         case disconnected
         /// Access denied or the server closed the document — not retried.
@@ -37,6 +37,18 @@ public actor CollabSession {
     private var isReadOnly = false
     /// Updates sent but not yet acknowledged by the server.
     public private(set) var unacknowledged = 0
+    /// Counts changes from others. A local write states the version it was
+    /// made on; if others changed the document since, it's refused (Stale)
+    /// instead of overwriting their change — the editor rebases and retries.
+    public private(set) var version = 0
+    /// Remote updates being applied right now; writes wait for them.
+    private var applying = 0
+    private var applyWaiters: [CheckedContinuation<Void, Never>] = []
+
+    public struct Stale: Error, Sendable {
+        public let latest: DocumentNode
+        public let version: Int
+    }
 
     /// - documentName: the `document.id` behind a wiki page or note.
     public init(
@@ -78,9 +90,43 @@ public actor CollabSession {
     /// Replace the document with `document`. Throws if it violates the schema
     /// or the session is read-only; the shared state is untouched then.
     public func write(_ document: DocumentNode) async throws {
+        try await write(document, basedOn: nil)
+    }
+
+    /// Write `document`, made on top of `base` (a version from an event or a
+    /// previous Stale). Throws Stale when others changed it since.
+    public func write(_ document: DocumentNode, basedOn base: Int?) async throws {
         guard let handle else { throw CollabEngine.Failure(description: "session not started") }
         guard !isReadOnly else { throw CollabEngine.Failure(description: "read-only") }
+        // Let an update that's being applied finish: only then is it clear
+        // whether it changed anything (or was just our own echo).
+        while applying > 0 { await withCheckedContinuation { applyWaiters.append($0) } }
+        if let base, base != version {
+            throw Stale(latest: try await engine.read(handle), version: version)
+        }
+        // No suspension between the check and enqueuing the write on the
+        // engine; a remote apply starting later is queued behind it.
         guard let update = try await engine.write(handle, document: document) else { return }
+        await send(update)
+    }
+
+    /// Undo / redo this client's own changes. Returns the document after it.
+    public func undo() async throws -> DocumentNode? { try await history(redo: false) }
+    public func redo() async throws -> DocumentNode? { try await history(redo: true) }
+
+    public func endUndoStep() async {
+        if let handle { await engine.stopCapturing(handle) }
+    }
+
+    private func history(redo: Bool) async throws -> DocumentNode? {
+        guard let handle, !isReadOnly else { return nil }
+        let result = redo ? try await engine.redo(handle) : try await engine.undo(handle)
+        guard let update = result.update else { return nil }
+        await send(update)
+        return try await engine.read(handle)
+    }
+
+    private func send(_ update: Data) async {
         // Not synced yet: the next handshake carries it.
         guard isSynced, let transport else { return }
         unacknowledged += 1
@@ -90,6 +136,22 @@ public actor CollabSession {
     public func current() async throws -> DocumentNode {
         guard let handle else { throw CollabEngine.Failure(description: "session not started") }
         return try await engine.read(handle)
+    }
+
+    /// Apply a server update; a real change from someone else bumps `version`.
+    private func applyRemote(_ update: Data, _ handle: CollabEngine.Handle) async throws -> Bool {
+        applying += 1
+        defer {
+            applying -= 1
+            if applying == 0 {
+                let waiters = applyWaiters
+                applyWaiters = []
+                for waiter in waiters { waiter.resume() }
+            }
+        }
+        let changed = try await engine.applyRemote(handle, update: update)
+        if changed { version += 1 }
+        return changed
     }
 
     // MARK: Connection loop
@@ -151,17 +213,18 @@ public actor CollabSession {
                     let missing = try await engine.diff(handle, against: stateVector)
                     try await transport.send(HocuspocusMessage.syncStep2(document: documentName, update: missing))
                 case .syncStep2(let update):
-                    try await engine.applyRemote(handle, update: update)
+                    if try await applyRemote(update, handle), isSynced {
+                        continuation?.yield(.changed(try await engine.read(handle), version: version))
+                    }
                     if !isSynced {
                         isSynced = true
                         unacknowledged = 0
-                        continuation?.yield(.synced(try await engine.read(handle), readOnly: isReadOnly))
-                    } else {
-                        continuation?.yield(.changed(try await engine.read(handle)))
+                        continuation?.yield(.synced(try await engine.read(handle), readOnly: isReadOnly, version: version))
                     }
                 case .update(let update):
-                    try await engine.applyRemote(handle, update: update)
-                    if isSynced { continuation?.yield(.changed(try await engine.read(handle))) }
+                    if try await applyRemote(update, handle), isSynced {
+                        continuation?.yield(.changed(try await engine.read(handle), version: version))
+                    }
                 case .syncStatus:
                     unacknowledged = max(0, unacknowledged - 1)
                 case .close(let reason):

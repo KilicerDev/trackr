@@ -12,7 +12,9 @@
 // Contract (globalThis.TrackrCollab):
 //   open()                → doc handle
 //   close(h)
-//   applyRemote(h, b64)   apply a server update (never echoed back)
+//   applyRemote(h, b64)   apply a server update (never echoed back); returns
+//                           true when it changed the document — Hocuspocus
+//                           echoes every update to its sender too.
 //   stateVector(h)        → b64, for sync step 1
 //   diff(h, svB64)        → b64 update the peer is missing (sync step 2)
 //   read(h)               → ProseMirror doc JSON (string)
@@ -20,6 +22,10 @@
 //                           The doc is validated against the schema first and
 //                           diffed into the fragment in place (y-prosemirror's
 //                           updateYFragment — what the browser does per keystroke).
+//   undo(h) / redo(h)     → { update, canUndo, canRedo } — only this client's
+//                           own writes are undone (Y.UndoManager tracking the
+//                           local origin, like the web's yUndoPlugin).
+//   stopCapturing(h)      start a new undo step (typing within 500ms merges).
 //   schemaInfo()          → { nodes, marks } names, so Swift can assert parity.
 
 import * as Y from 'yjs';
@@ -28,9 +34,16 @@ import { getSchema } from '@tiptap/core';
 import { collabSchemaExtensions, COLLAB_FIELD } from '$lib/editor/extensions';
 
 const REMOTE = 'remote';
+const LOCAL = 'local';
 const schema = getSchema(collabSchemaExtensions);
 
-type Entry = { doc: Y.Doc; fragment: Y.XmlFragment; pending: Uint8Array[] };
+type Entry = {
+	doc: Y.Doc;
+	fragment: Y.XmlFragment;
+	pending: Uint8Array[];
+	undo: Y.UndoManager;
+	remoteChanged: boolean;
+};
 const docs = new Map<number, Entry>();
 let nextHandle = 1;
 
@@ -90,9 +103,15 @@ function takePending(e: Entry): string {
 export const TrackrCollab = {
 	open(): number {
 		const doc = new Y.Doc();
-		const e: Entry = { doc, fragment: doc.getXmlFragment(COLLAB_FIELD), pending: [] };
+		const fragment = doc.getXmlFragment(COLLAB_FIELD);
+		const undo = new Y.UndoManager(fragment, {
+			trackedOrigins: new Set([LOCAL]),
+			captureTimeout: 500
+		});
+		const e: Entry = { doc, fragment, pending: [], undo, remoteChanged: false };
 		doc.on('update', (update: Uint8Array, origin: unknown) => {
 			if (origin !== REMOTE) e.pending.push(update);
+			else e.remoteChanged = true;
 		});
 		const h = nextHandle++;
 		docs.set(h, e);
@@ -104,8 +123,11 @@ export const TrackrCollab = {
 		docs.delete(h);
 	},
 
-	applyRemote(h: number, b64: string): void {
-		Y.applyUpdate(entry(h).doc, fromBase64(b64), REMOTE);
+	applyRemote(h: number, b64: string): boolean {
+		const e = entry(h);
+		e.remoteChanged = false;
+		Y.applyUpdate(e.doc, fromBase64(b64), REMOTE);
+		return e.remoteChanged;
 	},
 
 	stateVector(h: number): string {
@@ -127,8 +149,34 @@ export const TrackrCollab = {
 		// Throws on content the web editor couldn't hold (e.g. a list item
 		// outside a list) — a broken shared doc is worse than a failed edit.
 		node.check();
-		updateYFragment(e.doc, e.fragment, node, { mapping: new Map(), isOMark: new Map() });
+		e.doc.transact(() => {
+			updateYFragment(e.doc, e.fragment, node, { mapping: new Map(), isOMark: new Map() });
+		}, LOCAL);
 		return takePending(e);
+	},
+
+	undo(h: number): string {
+		const e = entry(h);
+		e.undo.undo();
+		return JSON.stringify({
+			update: takePending(e),
+			canUndo: e.undo.canUndo(),
+			canRedo: e.undo.canRedo()
+		});
+	},
+
+	redo(h: number): string {
+		const e = entry(h);
+		e.undo.redo();
+		return JSON.stringify({
+			update: takePending(e),
+			canUndo: e.undo.canUndo(),
+			canRedo: e.undo.canRedo()
+		});
+	},
+
+	stopCapturing(h: number): void {
+		entry(h).undo.stopCapturing();
 	},
 
 	schemaInfo(): string {
