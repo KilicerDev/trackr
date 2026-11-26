@@ -4,8 +4,9 @@
 //  DocumentNode; edits (ticking a checkbox) go back through the same
 //  CollabSession, so the web sees them as they happen.
 //
-//  If the live connection can't be made the stored read model (bodyHtml)
-//  is shown instead, read-only.
+//  The stored read model (bodyHtml) is parsed and shown the moment the
+//  metadata arrives, so there's no wait; if the live connection can't be
+//  made it stays, read-only.
 //
 
 import SwiftUI
@@ -56,6 +57,12 @@ final class OpenDocument {
                 let page = try await workspace.client.wikiPage(id: id)
                 self.page = page
                 documentID = page.documentId
+            }
+            // Draw the stored read model at once; the live document replaces
+            // it (identically, unless someone changed it since) when it syncs.
+            if document == nil {
+                let stored = DocumentHTML.parse(bodyHtml)
+                if !(stored.content ?? []).isEmpty { document = stored }
             }
             guard let documentID else {
                 status = .offline("Kein Dokument")

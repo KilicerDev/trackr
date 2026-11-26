@@ -210,24 +210,8 @@ struct DocumentScreen: View {
 
     @ViewBuilder
     private var content: some View {
-        switch doc.status {
-        case .loading:
-            DocumentSkeleton().transition(.opacity)
-        case .live, .reconnecting:
-            if doc.blocks.isEmpty {
-                Text(doc.readOnly ? "Dieses Dokument ist leer." : "Noch leer. Schreiben kommt als Nächstes in die App – bis dahin im Web.")
-                    .font(.body15)
-                    .foregroundStyle(Palette.tertiary)
-            } else {
-                DocumentBody(blocks: doc.blocks, canToggle: doc.canEdit) { block in
-                    Task {
-                        do { try await doc.toggleTask(block) } catch { overlays.error(error) }
-                    }
-                }
-                .transition(.opacity)
-            }
-        case .offline(let reason):
-            VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 18) {
+            if case .offline(let reason) = doc.status {
                 HStack(spacing: 8) {
                     Image(systemName: "wifi.slash").font(.system(size: 12, weight: .semibold))
                     Text("Ohne Live-Verbindung – das ist der zuletzt gespeicherte Stand.")
@@ -238,15 +222,20 @@ struct DocumentScreen: View {
                 .padding(.vertical, 10)
                 .background(Palette.note, in: .rect(cornerRadius: 12))
                 .accessibilityHint(reason)
-                Text(NoteHTML.render(doc.bodyHtml))
-                    .font(.geist(DocumentType.bodySize))
-                    .foregroundStyle(Palette.inkSoft)
-                    .lineSpacing(DocumentType.lineSpacing)
-                    .tint(Palette.ink)
-                    .textSelection(.enabled)
             }
-        case .failed:
-            EmptyView()
+            if doc.document != nil, !doc.blocks.isEmpty {
+                DocumentBody(blocks: doc.blocks, canToggle: doc.canEdit) { block in
+                    Task {
+                        do { try await doc.toggleTask(block) } catch { overlays.error(error) }
+                    }
+                }
+            } else if doc.status == .loading {
+                DocumentSkeleton().transition(.opacity)
+            } else {
+                Text(doc.canEdit ? "Noch leer. Schreiben kommt als Nächstes in die App – bis dahin im Web." : "Dieses Dokument ist leer.")
+                    .font(.body15)
+                    .foregroundStyle(Palette.tertiary)
+            }
         }
     }
 
@@ -556,27 +545,18 @@ struct InlineDocument: View {
 
     var body: some View {
         Group {
-            switch doc.status {
-            case .loading:
-                DocumentSkeleton()
-            case .live, .reconnecting:
-                if doc.blocks.isEmpty {
-                    Text("Diese Notiz ist leer.").font(.body15).foregroundStyle(Palette.tertiary)
-                } else {
-                    DocumentBody(blocks: doc.blocks, canToggle: doc.canEdit) { block in
-                        Task {
-                            do { try await doc.toggleTask(block) } catch { overlays.error(error) }
-                        }
+            if !doc.blocks.isEmpty {
+                DocumentBody(blocks: doc.blocks, canToggle: doc.canEdit) { block in
+                    Task {
+                        do { try await doc.toggleTask(block) } catch { overlays.error(error) }
                     }
                 }
-            case .offline:
-                Text(NoteHTML.render(doc.bodyHtml))
-                    .font(.body15)
-                    .foregroundStyle(Palette.inkSoft)
-                    .tint(Palette.ink)
-                    .textSelection(.enabled)
-            case .failed(let message):
+            } else if doc.status == .loading {
+                DocumentSkeleton()
+            } else if case .failed(let message) = doc.status {
                 Text(message).font(.geist(14)).foregroundStyle(Palette.tertiary)
+            } else {
+                Text("Diese Notiz ist leer.").font(.body15).foregroundStyle(Palette.tertiary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

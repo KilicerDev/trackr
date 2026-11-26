@@ -154,33 +154,6 @@ struct NoteDetailCard: View {
     }
 }
 
-/// The note's stored HTML as styled text (headings bold, lists as "•").
-enum NoteHTML {
-    static func render(_ html: String) -> AttributedString {
-        var text = html
-        // Lists and blocks into lines the plain renderer keeps.
-        let swaps: [(String, String)] = [
-            ("<li>", "• "), ("</li>", "\n"), ("</p>", "\n\n"), ("<br>", "\n"), ("<br/>", "\n"), ("<br />", "\n"),
-            ("</h1>", "\n\n"), ("</h2>", "\n\n"), ("</h3>", "\n\n"), ("</ul>", "\n"), ("</ol>", "\n")
-        ]
-        for (from, to) in swaps { text = text.replacingOccurrences(of: from, with: to) }
-        // Headings to **bold**, then drop the remaining tags.
-        text = text.replacingOccurrences(of: "<h[1-3][^>]*>", with: "**", options: .regularExpression)
-        text = text.replacingOccurrences(of: "\\*\\*([^*\\n]+)\\n", with: "**$1**\n", options: .regularExpression)
-        text = text.replacingOccurrences(of: "<(strong|b)>", with: "**", options: .regularExpression)
-        text = text.replacingOccurrences(of: "</(strong|b)>", with: "**", options: .regularExpression)
-        text = text.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
-        for (entity, char) in [("&amp;", "&"), ("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&#39;", "'"), ("&nbsp;", " ")] {
-            text = text.replacingOccurrences(of: entity, with: char)
-        }
-        text = text.replacingOccurrences(of: "\n{3,}", with: "\n\n", options: .regularExpression)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        if text.isEmpty { return AttributedString("Diese Notiz ist leer.") }
-        return (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
-            ?? AttributedString(text)
-    }
-}
-
 // MARK: - Dateien
 
 struct ProjectFilesTab: View {

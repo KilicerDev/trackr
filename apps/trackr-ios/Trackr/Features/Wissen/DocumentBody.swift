@@ -23,13 +23,29 @@ struct DocumentBody: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// Headings breathe, list items stay together, paragraphs sit in between.
+    /// The web editor's rhythm (wiki-editor.css): every block carries 3px
+    /// above and below, so neighbours sit 6px apart; headings, quotes, code
+    /// and rules add margins, and adjacent margins collapse like in CSS.
     static func gap(before block: DocumentBlock, after previous: DocumentBlock) -> CGFloat {
-        if case .heading(let level) = block.kind { return level == 1 ? 30 : 24 }
-        if case .heading = previous.kind { return 10 }
-        if block.marker != .none, previous.marker != .none { return block.marker == .continuation ? 4 : 7 }
-        if block.quoteDepth > 0, previous.quoteDepth > 0 { return 8 }
-        return 14
+        if block.quoteDepth > 0, previous.quoteDepth == block.quoteDepth { return 4 }
+        return 6 + max(margins(previous).bottom, margins(block).top)
+    }
+
+    private static func margins(_ block: DocumentBlock) -> (top: CGFloat, bottom: CGFloat) {
+        if block.quoteDepth > 0 { return (4, 4) }
+        switch block.kind {
+        case .heading(let level):
+            let size = DocumentType.size(heading: level)
+            return switch level {
+            case 1: (size * 1.6, 2)
+            case 2: (size * 1.3, 1)
+            default: (size * 1.0, 0)
+            }
+        case .code: return (6, 6)
+        case .divider: return (8, 8)
+        case .table, .image: return (6, 6)
+        default: return (0, 0)
+        }
     }
 }
 
@@ -42,8 +58,8 @@ private struct BlockView: View {
 
     @Environment(Workspace.self) private var workspace
 
+    /// Per list level, like the web's `li > ul { padding-left: 1.5em }`.
     private static let indent: CGFloat = 24
-    private static let markerWidth: CGFloat = 26
 
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
@@ -51,26 +67,37 @@ private struct BlockView: View {
                 Color.clear.frame(width: CGFloat(block.depth) * Self.indent, height: 1)
             }
             if block.marker != .none {
-                marker.frame(width: Self.markerWidth, height: lineHeight, alignment: .leading)
+                marker.frame(width: markerWidth, height: lineHeight, alignment: markerAlignment)
             }
             content
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.leading, CGFloat(block.quoteDepth) * 18)
+        .padding(.leading, CGFloat(block.quoteDepth) * 17)
         .overlay(alignment: .leading) {
             if block.quoteDepth > 0 {
-                HStack(spacing: 15) {
+                HStack(spacing: 14) {
                     ForEach(0 ..< block.quoteDepth, id: \.self) { _ in
-                        Capsule().fill(Palette.limeDeep).frame(width: 3)
+                        Rectangle().fill(Palette.ink).frame(width: 3)
                     }
                 }
             }
         }
     }
 
+    /// Text starts 1.6em in for bullets and numbers; a checkbox plus its gap for tasks.
+    private var markerWidth: CGFloat {
+        if case .task = block.marker { return 30 }
+        return 25.6
+    }
+
+    private var markerAlignment: Alignment {
+        if case .number = block.marker { return .trailing }
+        return .leading
+    }
+
     private var lineHeight: CGFloat {
-        if case .heading(let level) = block.kind { return DocumentType.size(heading: level) * 1.35 }
-        return DocumentType.bodySize * 1.4 + 2
+        if case .heading(let level) = block.kind { return DocumentType.lineHeight(DocumentType.size(heading: level), level == 1 ? 1.25 : 1.3) }
+        return DocumentType.lineHeight(DocumentType.bodySize, 1.5)
     }
 
     private var isChecked: Bool { block.marker == .task(checked: true) }
@@ -81,21 +108,27 @@ private struct BlockView: View {
     private var marker: some View {
         switch block.marker {
         case .bullet:
-            Circle()
-                .fill(block.depth == 0 ? Palette.inkSoft : Palette.secondary)
-                .frame(width: block.depth == 0 ? 5.5 : 5, height: block.depth == 0 ? 5.5 : 5)
-                .padding(.leading, 6)
+            Group {
+                if block.depth == 0 {
+                    Circle().fill(Palette.inkSoft)
+                } else {
+                    Circle().strokeBorder(Palette.inkSoft, lineWidth: 1.2)
+                }
+            }
+            .frame(width: 5.5, height: 5.5)
+            .padding(.leading, 8)
         case .number(let n):
             Text("\(n).")
-                .font(.geist(DocumentType.bodySize, .medium))
+                .font(.geist(DocumentType.bodySize))
                 .monospacedDigit()
                 .foregroundStyle(Palette.secondary)
+                .padding(.trailing, 7)
         case .task(let checked):
             Button {
                 toggle(block)
             } label: {
-                CheckCircle(isOn: checked, size: 19)
-                    .frame(width: Self.markerWidth, height: lineHeight, alignment: .leading)
+                CheckCircle(isOn: checked, size: 18)
+                    .frame(width: markerWidth, height: lineHeight, alignment: .leading)
                     .contentShape(.rect)
             }
             .buttonStyle(.press)
@@ -115,28 +148,30 @@ private struct BlockView: View {
         switch block.kind {
         case .paragraph:
             if block.runs.isEmpty || block.plainText.isEmpty {
-                Color.clear.frame(height: 6)
+                // An empty paragraph is a deliberate blank line on the web.
+                Color.clear.frame(height: lineHeight)
             } else {
                 Text(DocumentType.attributed(block.runs, size: DocumentType.bodySize, weight: .regular, host: workspace.host))
-                    .foregroundStyle(isChecked ? Palette.secondary : Palette.inkSoft)
+                    .foregroundStyle(isChecked ? Palette.secondary : Palette.ink.opacity(0.9))
                     .strikethrough(isChecked, color: Palette.tertiary)
-                    .lineSpacing(DocumentType.lineSpacing)
+                    .lineSpacing(DocumentType.lineSpacing(DocumentType.bodySize, 1.5))
                     .tint(Palette.ink)
                     .textSelection(.enabled)
                     .animation(Motion.respecting(Motion.snappy), value: isChecked)
             }
         case .heading(let level):
-            Text(DocumentType.attributed(block.runs, size: DocumentType.size(heading: level), weight: .semibold, host: workspace.host))
+            let size = DocumentType.size(heading: level)
+            Text(DocumentType.attributed(block.runs, size: size, weight: level == 1 ? .bold : .semibold, host: workspace.host))
                 .foregroundStyle(Palette.ink)
-                .tracking(level == 1 ? -0.5 : -0.2)
-                .lineSpacing(2)
+                .tracking(level == 1 ? -0.6 : -0.3)
+                .lineSpacing(DocumentType.lineSpacing(size, level == 1 ? 1.25 : 1.3))
                 .tint(Palette.ink)
                 .textSelection(.enabled)
                 .accessibilityAddTraits(.isHeader)
         case .code(let language):
             CodeBlock(code: block.plainText, language: language)
         case .divider:
-            Rectangle().fill(Palette.hairline).frame(height: 1).padding(.vertical, 6)
+            Rectangle().fill(Palette.cardBorder).frame(height: 1).frame(height: lineHeight / 2)
         case .image(let src, let alt):
             DocumentImage(src: src, alt: alt)
         case .file(let id, let filename, let size):
@@ -150,15 +185,27 @@ private struct BlockView: View {
 // MARK: - Type
 
 enum DocumentType {
-    static let bodySize: CGFloat = 16.5
-    static let lineSpacing: CGFloat = 5
+    /// The web editor's sizes: 16 body, 30 / 24 / 20 headings.
+    static let bodySize: CGFloat = 16
 
     static func size(heading level: Int) -> CGFloat {
         switch level {
-        case 1: 27
-        case 2: 21.5
-        default: 18
+        case 1: 30
+        case 2: 24
+        default: 20
         }
+    }
+
+    /// Line box height for `size` at a CSS line-height `ratio`.
+    static func lineHeight(_ size: CGFloat, _ ratio: CGFloat) -> CGFloat {
+        (size * ratio).rounded()
+    }
+
+    /// SwiftUI's lineSpacing is added to the font's own line height; this is
+    /// what it takes to land on the web's line box.
+    static func lineSpacing(_ size: CGFloat, _ ratio: CGFloat) -> CGFloat {
+        let natural = (UIFont(name: "Geist", size: size) ?? .systemFont(ofSize: size)).lineHeight
+        return max(0, lineHeight(size, ratio) - natural)
     }
 
     /// Runs → styled text. Links resolve against the server (the web stores
@@ -219,16 +266,17 @@ private struct CodeBlock: View {
                 Text(code)
                     .font(.geistMono(13.5))
                     .foregroundStyle(Palette.ink)
-                    .lineSpacing(3)
+                    .lineSpacing(DocumentType.lineSpacing(13.5, 1.55))
                     .textSelection(.enabled)
                     .fixedSize(horizontal: true, vertical: false)
             }
             .scrollIndicators(.hidden)
         }
-        .padding(14)
+        .padding(.vertical, 14)
+        .padding(.horizontal, 16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Palette.card, in: .rect(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Palette.cardBorder))
+        .background(Palette.card, in: .rect(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Palette.cardBorder))
     }
 }
 
