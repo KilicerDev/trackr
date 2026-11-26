@@ -7,11 +7,13 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import {
 	api,
+	BASE_URL,
 	requireServer,
 	signInForBearerToken,
 	SMOKE_PREFIX,
 	stamp,
-	USER_EMAIL
+	USER_EMAIL,
+	USER_PASSWORD
 } from './helpers';
 
 type Me = {
@@ -55,7 +57,12 @@ let orgId: string;
 
 // Ids of rows created below; deleted in afterAll even when a test failed
 // half-way, so a red run never leaves smoke rows behind.
-const created = { tasks: new Set<string>(), tickets: new Set<string>(), notes: new Set<string>() };
+const created = {
+	tasks: new Set<string>(),
+	tickets: new Set<string>(),
+	notes: new Set<string>(),
+	wiki: new Set<string>()
+};
 
 beforeAll(async () => {
 	await requireServer();
@@ -79,6 +86,8 @@ beforeAll(async () => {
 afterAll(async () => {
 	for (const id of created.tasks) await api('DELETE', `/api/v1/tasks/${id}`);
 	for (const id of created.tickets) await api('DELETE', `/api/v1/tickets/${id}`);
+	for (const id of created.notes) await api('DELETE', `/api/v1/notes/${id}`);
+	for (const id of created.wiki) await api('DELETE', `/api/v1/wiki/${id}`);
 });
 
 describe('handshake + auth', () => {
@@ -388,6 +397,212 @@ describe('notes', () => {
 	test('POST /api/v1/notes rejects a missing title', async () => {
 		const res = await api('POST', '/api/v1/notes', { body: 'no title' });
 		expect(res.status).toBe(400);
+	});
+});
+
+type NoteDetail = {
+	note: {
+		id: string;
+		kind: string;
+		title: string;
+		pinned: boolean;
+		documentId: string;
+		role: string;
+	};
+};
+type NoteItem = { id: string; title: string; pinned: boolean; projectId: string | null };
+type WikiNode = { id: string; parentId: string | null; title: string; isFolder: boolean };
+
+describe('wissen: notes, meetings, wiki, publish', () => {
+	let projectId: string;
+	beforeAll(async () => {
+		const projects = await api<{ projects: (ProjectRow & { id: string })[] }>(
+			'GET',
+			'/api/v1/projects'
+		);
+		projectId = projects.body.projects.find((p) => p.key === projectKey)!.id;
+	});
+
+	const createNote = async (body: Record<string, unknown>) => {
+		const res = await api<{ id: string; documentId: string }>('POST', '/api/v1/notes', body);
+		if (res.status === 201) created.notes.add(res.body.id);
+		return res;
+	};
+	const createWiki = async (body: Record<string, unknown>) => {
+		const res = await api<{ id: string; documentId: string | null }>('POST', '/api/v1/wiki', body);
+		if (res.status === 201) created.wiki.add(res.body.id);
+		return res;
+	};
+	const wikiTree = async () => (await api<{ pages: WikiNode[] }>('GET', '/api/v1/wiki')).body.pages;
+
+	test('quick notes: create, nest, rename, pin, delete', async () => {
+		const parent = await createNote({
+			title: `${SMOKE_PREFIX} parent ${run}`,
+			body: 'Erste Zeile'
+		});
+		expect(parent.status).toBe(201);
+		expect(typeof parent.body.documentId).toBe('string');
+		const child = await createNote({
+			title: `${SMOKE_PREFIX} child ${run}`,
+			parentId: parent.body.id
+		});
+		expect(child.status).toBe(201);
+
+		const detail = await api<NoteDetail>('GET', `/api/v1/notes/${parent.body.id}`);
+		expect(detail.body.note.role).toBe('write');
+		expect(detail.body.note.documentId).toBe(parent.body.documentId);
+
+		const renamed = `${SMOKE_PREFIX} renamed ${run}`;
+		expect(
+			(await api('PATCH', `/api/v1/notes/${parent.body.id}`, { title: renamed, pinned: true }))
+				.status
+		).toBe(200);
+		const list = await api<{ quick: NoteItem[] }>('GET', '/api/v1/notes/list');
+		expect(list.body.quick.find((n) => n.id === parent.body.id)).toMatchObject({
+			title: renamed,
+			pinned: true
+		});
+
+		// Meeting-only fields are refused on quick notes.
+		expect(
+			(await api('PATCH', `/api/v1/notes/${parent.body.id}`, { meetingDate: '2026-01-01' })).status
+		).toBe(400);
+
+		expect((await api('DELETE', `/api/v1/notes/${parent.body.id}`)).status).toBe(200);
+		created.notes.delete(parent.body.id);
+		// The sub-note went with it.
+		expect((await api('GET', `/api/v1/notes/${child.body.id}`)).status).toBe(404);
+		created.notes.delete(child.body.id);
+	});
+
+	test('meeting notes need a project and carry date + project', async () => {
+		expect((await createNote({ kind: 'meeting', title: 'no project' })).status).toBe(400);
+		const meeting = await createNote({
+			kind: 'meeting',
+			title: `${SMOKE_PREFIX} meeting ${run}`,
+			projectId,
+			meetingDate: '2026-11-20'
+		});
+		expect(meeting.status).toBe(201);
+		const list = await api<{ meetings: (NoteItem & { meetingDate: string })[] }>(
+			'GET',
+			'/api/v1/notes/list'
+		);
+		expect(list.body.meetings.find((n) => n.id === meeting.body.id)).toMatchObject({
+			projectId,
+			meetingDate: '2026-11-20'
+		});
+		expect(
+			(await api('PATCH', `/api/v1/notes/${meeting.body.id}`, { meetingDate: '2026-11-21' })).status
+		).toBe(200);
+	});
+
+	test('templates are listed', async () => {
+		const res = await api<{ templates: { id: string; name: string }[] }>(
+			'GET',
+			'/api/v1/notes/templates'
+		);
+		expect(res.status).toBe(200);
+		expect(res.body.templates.length).toBeGreaterThan(0);
+	});
+
+	test('wiki: folders hold pages, pages hold nothing; rename, move, delete', async () => {
+		const folder = await createWiki({ title: `${SMOKE_PREFIX} folder ${run}`, isFolder: true });
+		expect(folder.status).toBe(201);
+		expect(folder.body.documentId).toBeNull();
+		const page = await createWiki({
+			title: `${SMOKE_PREFIX} page ${run}`,
+			parentId: folder.body.id
+		});
+		expect(page.status).toBe(201);
+		expect(typeof page.body.documentId).toBe('string');
+		expect((await createWiki({ title: 'nested', parentId: page.body.id })).status).toBe(400);
+
+		expect(
+			(
+				await api('PATCH', `/api/v1/wiki/${page.body.id}`, {
+					title: `${SMOKE_PREFIX} renamed ${run}`
+				})
+			).status
+		).toBe(200);
+		expect(
+			(
+				await api('POST', `/api/v1/wiki/${page.body.id}/move`, {
+					parentId: null,
+					orderedIds: [page.body.id]
+				})
+			).status
+		).toBe(200);
+		expect((await wikiTree()).find((p) => p.id === page.body.id)?.parentId).toBeNull();
+
+		expect((await api('DELETE', `/api/v1/wiki/${page.body.id}`)).status).toBe(200);
+		created.wiki.delete(page.body.id);
+		expect((await api('GET', `/api/v1/wiki/${page.body.id}`)).status).toBe(404);
+	});
+
+	test('publish: a note with sub-notes becomes a wiki folder, same documents and files', async () => {
+		const target = await createWiki({ title: `${SMOKE_PREFIX} target ${run}`, isFolder: true });
+		const note = await createNote({
+			title: `${SMOKE_PREFIX} publish ${run}`,
+			body: 'Inhalt bleibt'
+		});
+		const sub = await createNote({ title: `${SMOKE_PREFIX} sub ${run}`, parentId: note.body.id });
+
+		// Uploads take a session (what the app uses) — API keys may only read files.
+		const session = await signInForBearerToken(USER_EMAIL, USER_PASSWORD);
+		const form = new FormData();
+		form.set('entityType', 'note');
+		form.set('entityId', note.body.id);
+		form.set('file', new File(['hello'], 'smoke.txt', { type: 'text/plain' }));
+		const upload = await fetch(`${BASE_URL}/api/attachments`, {
+			method: 'POST',
+			headers: { authorization: `Bearer ${session}` },
+			body: form
+		});
+		expect(upload.status).toBeLessThan(300);
+		const attachmentId = (await upload.json()) as { id?: string; attachment?: { id: string } };
+		const fileId = attachmentId.attachment?.id ?? attachmentId.id;
+
+		// Meetings and foreign targets are refused.
+		const meeting = await createNote({ kind: 'meeting', title: 'm', projectId });
+		expect((await api('POST', `/api/v1/notes/${meeting.body.id}/publish`, {})).status).toBe(400);
+		expect(
+			(await api('POST', `/api/v1/notes/${note.body.id}/publish`, { parentId: 'nope' })).status
+		).toBe(400);
+
+		const res = await api<{ pageId: string; folderId: string; moved: number }>(
+			'POST',
+			`/api/v1/notes/${note.body.id}/publish`,
+			{ parentId: target.body.id }
+		);
+		expect(res.status).toBe(200);
+		expect(res.body.moved).toBe(2);
+		created.notes.delete(note.body.id);
+		created.notes.delete(sub.body.id);
+
+		expect((await api('GET', `/api/v1/notes/${note.body.id}`)).status).toBe(404);
+		expect((await api('GET', `/api/v1/notes/${sub.body.id}`)).status).toBe(404);
+
+		const tree = await wikiTree();
+		const folder = tree.find((p) => p.id === res.body.folderId)!;
+		expect(folder).toMatchObject({ parentId: target.body.id, isFolder: true });
+		const children = tree.filter((p) => p.parentId === folder.id).map((p) => p.title);
+		expect(children).toEqual([`${SMOKE_PREFIX} publish ${run}`, `${SMOKE_PREFIX} sub ${run}`]);
+
+		const page = await api<{ page: { documentId: string; bodyHtml: string } }>(
+			'GET',
+			`/api/v1/wiki/${res.body.pageId}`
+		);
+		expect(page.body.page.documentId).toBe(note.body.documentId);
+		expect(page.body.page.bodyHtml).toContain('Inhalt bleibt');
+
+		// The file moved along with the same id.
+		const files = await fetch(
+			`${BASE_URL}/api/attachments?entityType=wiki_page&entityId=${res.body.pageId}`,
+			{ headers: { authorization: `Bearer ${session}` } }
+		);
+		const listed = JSON.stringify(await files.json());
+		expect(listed).toContain(fileId!);
 	});
 });
 

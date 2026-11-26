@@ -407,6 +407,12 @@ export const LOG_EVENT_TYPES: Record<
 	'note.create': { label: 'Note created', icon: 'plus', color: '#7fc8a9', kind: 'content' },
 	'note.update': { label: 'Note updated', icon: 'pencil', color: '#9aa4b2', kind: 'content' },
 	'note.delete': { label: 'Note deleted', icon: 'trash', color: '#ef7a6d', kind: 'content' },
+	'note.publish': {
+		label: 'Note moved to the wiki',
+		icon: 'book',
+		color: '#7fc8a9',
+		kind: 'content'
+	},
 	'attachment.create': {
 		label: 'File attached',
 		icon: 'paperclip',

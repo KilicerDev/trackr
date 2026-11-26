@@ -19,7 +19,9 @@ const serialize = (n: NoteListItem) => ({
 	parentId: n.parentId,
 	sortOrder: n.sortOrder,
 	updatedAt: new Date(n.updatedAt).toISOString(),
-	meetingDate: n.meetingDate ? new Date(n.meetingDate).toISOString().slice(0, 10) : null
+	meetingDate: n.meetingDate ? new Date(n.meetingDate).toISOString().slice(0, 10) : null,
+	projectId: n.projectId,
+	taskId: n.taskId
 });
 
 export const GET: RequestHandler = async ({ locals }) => {
