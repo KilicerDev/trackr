@@ -698,6 +698,48 @@ export const taskPlanning = pgTable(
 
 export type TaskPlanning = typeof taskPlanning.$inferSelect;
 
+// ─── Schedule blocks (per-user time grid on "my week") ─────────────────────
+// A block puts something at a time on a day of one user's week: a task (the
+// same task may have several blocks — split work or multi-day) or a block of
+// the user's own (a meeting, lunch, focus time). Times are wall-clock minutes
+// from midnight on `date`; the app renders them as-is (no timezone math).
+// Task blocks keep task_planning in step (plannedFor = the block's day) so
+// the day-based web week and the planning filters stay right.
+
+export const SCHEDULE_BLOCK_KINDS = ['task', 'event', 'break', 'focus'] as const;
+export type ScheduleBlockKind = (typeof SCHEDULE_BLOCK_KINDS)[number];
+
+export const scheduleBlock = pgTable(
+	'schedule_block',
+	{
+		id: text('id').primaryKey(),
+		userId: text('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		kind: text('kind').$type<ScheduleBlockKind>().notNull(),
+		// Set for kind 'task'; the block goes when the task does.
+		taskId: text('task_id').references(() => task.id, { onDelete: 'cascade' }),
+		// Own blocks: "Kunde SI · Abstimmung", "Mittag"; null for tasks.
+		title: text('title'),
+		// Optional place or link for meetings ("Teams", a room).
+		location: text('location'),
+		date: date('date').notNull(),
+		startMinute: integer('start_minute').notNull(),
+		durationMinutes: integer('duration_minutes').notNull(),
+		createdAt: timestamp('created_at').defaultNow().notNull(),
+		updatedAt: timestamp('updated_at')
+			.defaultNow()
+			.$onUpdate(() => /* @__PURE__ */ new Date())
+			.notNull()
+	},
+	(t) => [
+		index('schedule_block_user_date_idx').on(t.userId, t.date),
+		index('schedule_block_task_idx').on(t.taskId)
+	]
+);
+
+export type ScheduleBlock = typeof scheduleBlock.$inferSelect;
+
 export const taskPlanningRelations = relations(taskPlanning, ({ one }) => ({
 	task: one(task, {
 		fields: [taskPlanning.taskId],

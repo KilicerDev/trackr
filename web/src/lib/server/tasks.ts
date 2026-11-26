@@ -477,6 +477,8 @@ export async function loadTaskDetail(
 export async function loadTasks(opts?: {
 	projectId?: string;
 	projectIds?: string[];
+	/** Explicit task uuids (still narrowed by projectIds when given). */
+	ids?: string[];
 	plannerUserId?: string;
 }): Promise<Task[]> {
 	const scope = opts ?? {};

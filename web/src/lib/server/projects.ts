@@ -454,3 +454,179 @@ export async function updateProject(
 	});
 	return { changed: true };
 }
+
+// ─── Members & archive (app API) ───────────────────────────────────────────
+// The /api/v1 counterparts of the project page's member and archive actions:
+// same permission, same activity row, webhook and audit entry.
+
+export const PROJECT_MEMBER_ROLES = [
+	'project.manager',
+	'project.member',
+	'project.viewer'
+] as const;
+const MEMBER_ROLE_SET = new Set<string>(PROJECT_MEMBER_ROLES);
+
+async function webhookProject(id: string) {
+	const [p] = await db
+		.select({
+			id: project.id,
+			key: project.key,
+			name: project.name,
+			orgId: project.orgId,
+			status: project.status,
+			tags: project.tags
+		})
+		.from(project)
+		.where(eq(project.id, id))
+		.limit(1);
+	return p ?? null;
+}
+
+/** Adds someone (or changes their role when already a member). */
+export async function addProjectMember(
+	locals: App.Locals,
+	projectId: string,
+	userId: string,
+	role: string,
+	opts: WriteOpts = {}
+): Promise<void> {
+	const me = requireActor(locals);
+	await assertCan(locals, 'project.members.manage', { projectId });
+	if (!userId) error(400, m.projects_missing_user());
+	if (!MEMBER_ROLE_SET.has(role)) error(400, m.projects_invalid_role());
+	const [u] = await db.select({ id: user.id }).from(user).where(eq(user.id, userId)).limit(1);
+	if (!u) error(404, m.projects_user_not_found());
+
+	await db
+		.insert(projectMember)
+		.values({ projectId, userId, role })
+		.onConflictDoUpdate({ target: [projectMember.projectId, projectMember.userId], set: { role } });
+	logActivityFF({ projectId, actorId: me.id, type: 'member.added', meta: { userId, role } });
+	const p = await webhookProject(projectId);
+	if (p) {
+		emitWebhookEvent({
+			type: 'project.member_added',
+			orgId: p.orgId,
+			projectId: p.id,
+			actor: { id: me.id, name: me.name },
+			assigneeIds: [userId],
+			origin: opts.origin ?? null,
+			data: { project: projectSnapshot(p, opts.origin ?? null), member: { userId, role } }
+		});
+	}
+	void recordAudit({
+		type: 'project.member',
+		actorId: me.id,
+		targetType: 'project',
+		targetId: projectId,
+		targetLabel: p ? `${p.key} · ${p.name}` : projectId,
+		meta: { action: 'add', userId, role, ...(opts.via ? { via: opts.via } : {}) }
+	});
+}
+
+export async function setProjectMemberRole(
+	locals: App.Locals,
+	projectId: string,
+	userId: string,
+	role: string,
+	opts: WriteOpts = {}
+): Promise<void> {
+	const me = requireActor(locals);
+	await assertCan(locals, 'project.members.manage', { projectId });
+	if (!MEMBER_ROLE_SET.has(role)) error(400, m.projects_invalid_role());
+	const updated = await db
+		.update(projectMember)
+		.set({ role })
+		.where(and(eq(projectMember.projectId, projectId), eq(projectMember.userId, userId)))
+		.returning({ userId: projectMember.userId });
+	if (updated.length === 0) error(404, m.projects_user_not_found());
+	logActivityFF({ projectId, actorId: me.id, type: 'member.role', meta: { userId, role } });
+	const p = await webhookProject(projectId);
+	void recordAudit({
+		type: 'project.member',
+		actorId: me.id,
+		targetType: 'project',
+		targetId: projectId,
+		targetLabel: p ? `${p.key} · ${p.name}` : projectId,
+		meta: { action: 'role', userId, role, ...(opts.via ? { via: opts.via } : {}) }
+	});
+}
+
+/** Removes a member; clears the lead pointer when it was them. */
+export async function removeProjectMember(
+	locals: App.Locals,
+	projectId: string,
+	userId: string,
+	opts: WriteOpts = {}
+): Promise<void> {
+	const me = requireActor(locals);
+	await assertCan(locals, 'project.members.manage', { projectId });
+	await db.transaction(async (tx) => {
+		const [proj] = await tx
+			.select({ leadId: project.leadId })
+			.from(project)
+			.where(eq(project.id, projectId))
+			.limit(1);
+		if (proj?.leadId === userId) {
+			await tx.update(project).set({ leadId: null }).where(eq(project.id, projectId));
+		}
+		await tx
+			.delete(projectMember)
+			.where(and(eq(projectMember.projectId, projectId), eq(projectMember.userId, userId)));
+	});
+	logActivityFF({ projectId, actorId: me.id, type: 'member.removed', meta: { userId } });
+	const p = await webhookProject(projectId);
+	if (p) {
+		emitWebhookEvent({
+			type: 'project.member_removed',
+			orgId: p.orgId,
+			projectId: p.id,
+			actor: { id: me.id, name: me.name },
+			assigneeIds: [userId],
+			origin: opts.origin ?? null,
+			data: { project: projectSnapshot(p, opts.origin ?? null), member: { userId } }
+		});
+	}
+	void recordAudit({
+		type: 'project.member',
+		actorId: me.id,
+		targetType: 'project',
+		targetId: projectId,
+		targetLabel: p ? `${p.key} · ${p.name}` : projectId,
+		meta: { action: 'remove', userId, ...(opts.via ? { via: opts.via } : {}) }
+	});
+}
+
+/** Archives (`project.archive`); tasks, time and files stay. */
+export async function archiveProject(
+	locals: App.Locals,
+	projectId: string,
+	opts: WriteOpts = {}
+): Promise<void> {
+	const me = requireActor(locals);
+	await assertCan(locals, 'project.archive', { projectId });
+	await db
+		.update(project)
+		.set({ status: 'archived', updatedAt: new Date() })
+		.where(eq(project.id, projectId));
+	const p = await webhookProject(projectId);
+	if (p) {
+		emitWebhookEvent({
+			type: 'project.archived',
+			orgId: p.orgId,
+			projectId: p.id,
+			actor: { id: me.id, name: me.name },
+			origin: opts.origin ?? null,
+			data: { project: projectSnapshot(p, opts.origin ?? null) }
+		});
+	}
+	logActivityFF({ projectId, actorId: me.id, type: 'project.status', meta: { to: 'archived' } });
+	void recordAudit({
+		type: 'project.archive',
+		actorId: me.id,
+		targetType: 'project',
+		targetId: projectId,
+		targetLabel: p ? `${p.key} · ${p.name}` : projectId,
+		meta: opts.via ? { via: opts.via } : undefined
+	});
+}

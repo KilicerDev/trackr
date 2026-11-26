@@ -2,7 +2,7 @@
 title: Meine Woche
 description: Meine Woche ist ein persönliches Planungsboard. Plane Aufgaben auf Tage und behalte die Summe deiner Schätzungen gegen einen 8-Stunden-Tag und eine 40-Stunden-Woche im Blick.
 order: 2
-updated: 2026-09-17
+updated: 2026-11-26
 ---
 
 ## So funktioniert es
@@ -31,4 +31,17 @@ Wähle im **Board** die Schaltfläche **Aufgabe hinzufügen** in einer Tagesspal
 
 - Wechsle Wochen mit den Pfeilen oder springe per `?week=2026-09-07` in der URL zu einer Woche. Jedes Datum funktioniert; es springt auf den Montag dieser Woche.
 - Trackr merkt sich die zuletzt angesehene Woche, sodass du beim Öffnen dort weitermachst.
-- In der iOS-App kannst du Aufgaben ebenfalls auf Tage planen, mit derselben Kapazität.
+- Die iOS-App plant mit Uhrzeiten, siehe unten.
+
+## Zeitraster (iOS-App)
+
+In der iOS-App ist Meine Woche ein Zeitraster: auf dem iPad Montag bis Freitag nebeneinander (Samstag und Sonntag erscheinen, wenn dort etwas geplant ist), auf dem iPhone ein Tag nach dem anderen.
+
+- **Aufgabe reinziehen.** Halte eine Karte unter **Nicht eingeplant** gedrückt und zieh sie ins Raster. Sie bekommt die Länge dessen, was von ihrer Schätzung übrig ist (ohne Schätzung 1 Stunde), auf 15 Minuten gerundet. Tippst du eine Karte an, setzt **Einplanen** sie in die nächste freie Lücke des Tages.
+- **Verschieben, Länge ändern, teilen.** Halte einen Block gedrückt, um ihn auf eine andere Zeit oder einen anderen Tag zu ziehen; am Griff unten änderst du seine Länge. Lässt du nach dem Gedrückthalten los, ohne zu ziehen, öffnet sich sein Menü: Aufgabe öffnen, Timer starten, **Teilen** (in zwei Hälften, die du einzeln verschieben kannst) oder aus dem Plan nehmen. Eine Aufgabe kann mehrere Blöcke haben, auch über mehrere Tage.
+- **Eigene Blöcke.** Mit **+ Block** legst du einen Termin (mit Ort oder Link, etwa Teams), eine Pause oder Fokuszeit an. Die gehören nur dir, niemand sonst sieht sie.
+- **Kapazität** zählt die eingeplante Zeit von Aufgaben-Blöcken und Terminen gegen 8 Stunden pro Tag; Pausen und Fokuszeit zählen nicht. Die rote Linie zeigt die aktuelle Uhrzeit.
+
+Wer eine Aufgabe ins Raster legt, plant sie damit auch auf diesen Tag, sodass die Tagesansicht im Web sie dort zeigt. Die Uhrzeiten gelten nur für dich: Dieselbe Aufgabe kann bei verschiedenen Personen zu verschiedenen Zeiten liegen.
+
+Die App liest und schreibt das Raster über `GET /api/v1/week?start=YYYY-MM-DD`, `POST /api/v1/week/blocks` und `PATCH`/`DELETE /api/v1/week/blocks/:id`.
