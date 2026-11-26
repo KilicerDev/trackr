@@ -1,9 +1,9 @@
-// Read-only wiki page for the app: serves the `body_html` read model, never
-// the Yjs document (the app doesn't collaborate — editing is desktop-only).
-// Internal team only, mirroring the web wiki routes.
+// Wiki page for the app: the `body_html` read model for a quick first paint,
+// plus the `documentId` the native editor opens over /collab (see
+// api/v1/collab-token). Internal team only, mirroring the web wiki routes.
 import { isTrackrTeam } from '$lib/server/permissions';
 import { loadBodyHtml } from '$lib/server/collab/derive';
-import { getWikiPage } from '$lib/server/wiki';
+import { ensureDocumentForPage, getWikiPage } from '$lib/server/wiki';
 import { apiError, json, requireUser } from '$lib/server/api/guard';
 import type { RequestHandler } from './$types';
 
@@ -22,6 +22,11 @@ export const GET: RequestHandler = async ({ locals, params }) => {
 	if (page.documentId) {
 		bodyHtml = (await loadBodyHtml(page.documentId)) || page.body;
 	}
+	// Like opening it in the web editor: pages that predate collaboration get
+	// their document now (seeded from the legacy body on first collab load).
+	const documentId = page.isFolder
+		? null
+		: (page.documentId ?? (await ensureDocumentForPage(page.id)));
 
 	return json({
 		page: {
@@ -30,6 +35,7 @@ export const GET: RequestHandler = async ({ locals, params }) => {
 			icon: page.icon,
 			isFolder: page.isFolder,
 			bodyHtml,
+			documentId,
 			updatedAt: page.updatedAt.toISOString()
 		}
 	});

@@ -3,7 +3,7 @@
 // collab websocket use.
 import { isTrackrTeam } from '$lib/server/permissions';
 import { loadBodyHtml } from '$lib/server/collab/derive';
-import { getNote, resolveNoteRole } from '$lib/server/notes';
+import { ensureDocumentForNote, getNote, resolveNoteRole } from '$lib/server/notes';
 import { m } from '$lib/paraglide/messages';
 import { apiError, json, requireUser } from '$lib/server/api/guard';
 import type { RequestHandler } from './$types';
@@ -21,6 +21,9 @@ export const GET: RequestHandler = async ({ locals, params }) => {
 	// store-time derivation is best-effort and has failed in prod, leaving
 	// notes whose content only exists in the ydoc binary.
 	const bodyHtml = note.documentId ? await loadBodyHtml(note.documentId) : '';
+	// The native editor connects to this over /collab; created on demand like
+	// the web note page does.
+	const documentId = note.documentId ?? (await ensureDocumentForNote(note.id));
 
 	return json({
 		note: {
@@ -30,6 +33,8 @@ export const GET: RequestHandler = async ({ locals, params }) => {
 			icon: note.icon,
 			pinned: note.pinned,
 			bodyHtml,
+			documentId,
+			role,
 			meetingDate: note.meetingDate?.toISOString() ?? null,
 			projectId: note.projectId,
 			taskId: note.taskId,
