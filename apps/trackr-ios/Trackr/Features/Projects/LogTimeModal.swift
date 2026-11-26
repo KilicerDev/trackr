@@ -101,7 +101,7 @@ struct LogTimeModal: View {
             }
             .padding(.horizontal, 18)
             .padding(.vertical, 14)
-            .background(Palette.canvas.opacity(0.7))
+            .background(Palette.canvas.opacity(0.7), in: .rect) // square: the card clips the bottom corners
             .overlay(alignment: .top) { Rectangle().fill(Palette.hairline).frame(height: 1) }
         }
         .frame(maxWidth: isWide ? 560 : .infinity)
