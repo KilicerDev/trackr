@@ -24,6 +24,16 @@ public final class ProjectStore {
         Dictionary(projects.map { ($0.key, $0.name) }, uniquingKeysWith: { first, _ in first })
     }
 
+    /// Create it, then fetch just that one into the list (not the whole list).
+    @discardableResult
+    public func create(_ project: API.NewProject) async throws -> API.Project {
+        let created = try await client.createProject(project)
+        let fresh = try await client.project(id: created.id)
+        projects.removeAll { $0.id == fresh.id }
+        projects.insert(fresh, at: 0)
+        return fresh
+    }
+
     public func load() async {
         let previous = state
         state = .loading

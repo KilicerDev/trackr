@@ -634,6 +634,53 @@ describe('wissen: notes, meetings, wiki, publish', () => {
 	});
 });
 
+describe('projects: create', () => {
+	const made: string[] = [];
+	afterAll(async () => {
+		const cookie = await signInForCookie(USER_EMAIL, USER_PASSWORD);
+		for (const id of made) await formAction(`/projects/${id}`, 'delete', {}, { cookie });
+	});
+
+	test('POST /api/v1/projects creates a project with the creator as member', async () => {
+		const key = `S${run
+			.replace(/[^A-Z0-9]/gi, '')
+			.toUpperCase()
+			.slice(-4)}`;
+		const res = await api<{ id: string; key: string }>('POST', '/api/v1/projects', {
+			name: `${SMOKE_PREFIX} project ${run}`,
+			key: key.toLowerCase(),
+			description: 'from the app',
+			color: '#7fc8a9',
+			status: 'planned'
+		});
+		expect(res.status).toBe(201);
+		made.push(res.body.id);
+		expect(res.body.key).toBe(key);
+
+		const detail = await api<{ project: { key: string; status: string; color: string } }>(
+			'GET',
+			`/api/v1/projects/${res.body.id}`
+		);
+		expect(detail.body.project).toMatchObject({ key, status: 'planned', color: '#7fc8a9' });
+		const list = await api<{ projects: { id: string; members: { id: string }[] }[] }>(
+			'GET',
+			'/api/v1/projects'
+		);
+		expect(
+			list.body.projects.find((p) => p.id === res.body.id)?.members.map((m) => m.id)
+		).toContain(me.user.id);
+
+		// The key is taken now.
+		const again = await api('POST', '/api/v1/projects', { name: 'dupe', key });
+		expect(again.status).toBe(409);
+	});
+
+	test('POST /api/v1/projects needs a name and a key', async () => {
+		expect((await api('POST', '/api/v1/projects', { key: 'NONAME' })).status).toBe(400);
+		expect((await api('POST', '/api/v1/projects', { name: 'no key' })).status).toBe(400);
+	});
+});
+
 describe('search', () => {
 	test('GET /api/v1/search?q= with a nonsense types param returns nothing', async () => {
 		const res = await api<{ results: unknown[] }>('GET', '/api/v1/search?q=in&types=bogus');

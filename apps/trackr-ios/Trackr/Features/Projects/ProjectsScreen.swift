@@ -167,6 +167,10 @@ struct ProjectsScreen: View {
                 ScreenHeader(title: "Projekte", subtitle: subtitle(projects))
                 Spacer(minLength: 12)
                 controls
+                if canCreate {
+                    InkButton(title: "Neues Projekt", leadingIcon: "plus", height: 46) { newProject() }
+                        .fixedSize()
+                }
             }
         } else {
             VStack(alignment: .leading, spacing: 14) {
@@ -174,9 +178,29 @@ struct ProjectsScreen: View {
                     ScreenHeader(title: "Projekte")
                     Text(subtitle(projects)).font(.geist(15)).foregroundStyle(Palette.secondary)
                 }
-                HStack { controls; Spacer(minLength: 0) }
+                HStack {
+                    controls
+                    Spacer(minLength: 0)
+                    if canCreate {
+                        Button(action: newProject) {
+                            Image(systemName: "plus")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(Palette.surface)
+                                .frame(width: 44, height: 44)
+                                .background(Palette.ink, in: .circle)
+                        }
+                        .buttonStyle(.press)
+                        .accessibilityLabel("Neues Projekt")
+                    }
+                }
             }
         }
+    }
+
+    private var canCreate: Bool { workspace.me?.capabilities.canCreateProjects == true }
+
+    private func newProject() {
+        animate(Motion.panel) { shell.isCreatingProject = true }
     }
 
     private var controls: some View {

@@ -196,6 +196,9 @@ struct AppShell: View {
                 LogTimeModal(request: request)
             }
         }
+        ModalLayer(isPresented: shell.isCreatingProject, dismiss: { shell.isCreatingProject = false }) {
+            NewProjectModal()
+        }
         ModalLayer(isPresented: shell.newMeeting != nil, dismiss: { shell.newMeeting = nil }) {
             if let request = shell.newMeeting {
                 NewMeetingModal(request: request)

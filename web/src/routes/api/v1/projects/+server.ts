@@ -1,12 +1,17 @@
-// Project list for the app — the same access scoping and row shape as the web
+// Projects for the app — the same access scoping and row shape as the web
 // /projects page (internal team sees everything, others their memberships),
-// trimmed to display fields. Read-only: project structuring stays on desktop.
+// trimmed to display fields.
+//   GET   the list
+//   POST  { name, key, description?, color?, status?, orgId?, leadId?, memberIds?, tags? }
+//         → 201 { id, key } — createProject (project.create): key normalised
+//         and unique (409), the creator becomes a member, audited, webhook.
 import { desc, eq, inArray } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { project, projectMember } from '$lib/server/db/app.schema';
 import { user } from '$lib/server/db/auth.schema';
 import { accessibleProjectIds } from '$lib/server/permissions';
-import { json, requireUser } from '$lib/server/api/guard';
+import { createProject } from '$lib/server/projects';
+import { json, readJson, requireUser } from '$lib/server/api/guard';
 import type { RequestHandler } from './$types';
 
 export const GET: RequestHandler = async ({ locals }) => {
@@ -67,4 +72,38 @@ export const GET: RequestHandler = async ({ locals }) => {
 			updatedAt: r.updatedAt.toISOString()
 		}))
 	});
+};
+
+export const POST: RequestHandler = async ({ locals, request }) => {
+	requireUser(locals);
+	const body = await readJson<{
+		name?: unknown;
+		key?: unknown;
+		description?: unknown;
+		color?: unknown;
+		status?: unknown;
+		orgId?: unknown;
+		leadId?: unknown;
+		memberIds?: unknown;
+		tags?: unknown;
+	}>(request);
+	const text = (v: unknown) => (typeof v === 'string' ? v : undefined);
+	const list = (v: unknown) =>
+		Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : undefined;
+	const created = await createProject(
+		locals,
+		{
+			name: text(body.name) ?? '',
+			key: text(body.key) ?? '',
+			description: text(body.description) ?? null,
+			color: text(body.color),
+			status: text(body.status),
+			orgId: text(body.orgId) ?? null,
+			leadId: text(body.leadId) ?? null,
+			memberIds: list(body.memberIds),
+			tags: list(body.tags)
+		},
+		{ origin: request.headers.get('origin'), via: 'api.v1' }
+	);
+	return json(created, { status: 201 });
 };

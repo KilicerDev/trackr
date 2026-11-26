@@ -134,6 +134,8 @@ final class ShellModel {
     /// A downloaded file in Quick Look.
     var quickLook: URL?
     var isAddingWorkspace = false
+    /// "Neues Projekt".
+    var isCreatingProject = false
 
     /// Whatever the current section shows in the detail panel.
     var panelItem: PanelItem? {

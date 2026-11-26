@@ -351,95 +351,26 @@ struct NameModal: View {
 
 // MARK: - Project picker
 
-/// Many projects: a search field (focused at once), the recently used ones
-/// on top while it's empty, and a list that scrolls within a fixed height so
-/// it never runs off the screen. Return picks the first match.
+/// Projects for a new meeting: search, the latest meetings' projects on top.
 private struct ProjectPicker: View {
     let projects: [API.Project]
     let recent: [String]
     let selected: String?
     let pick: (API.Project) -> Void
 
-    @State private var query = ""
-    @FocusState private var focused: Bool
-
-    private var matches: [API.Project] {
-        let q = query.trimmingCharacters(in: .whitespaces)
-        guard !q.isEmpty else { return projects }
-        return projects.filter { $0.name.localizedStandardContains(q) || $0.key.localizedStandardContains(q) }
-    }
-
-    private var recentProjects: [API.Project] {
-        recent.compactMap { id in projects.first { $0.id == id } }
-    }
-
-    private var listHeight: CGFloat {
-        let rows = projects.count + recentProjects.count
-        let headers = recentProjects.isEmpty ? 0 : 2
-        return min(300, CGFloat(rows) * 40 + CGFloat(headers) * 30 + 8)
-    }
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").font(.system(size: 13, weight: .medium)).foregroundStyle(Palette.secondary)
-                TextField("Projekt suchen", text: $query)
-                    .font(.geist(15))
-                    .focused($focused)
-                    .autocorrectionDisabled()
-                    .textInputAutocapitalization(.never)
-                    .submitLabel(.done)
-                    .onSubmit { if let first = matches.first { pick(first) } }
-                if !query.isEmpty {
-                    Button { query = "" } label: {
-                        Image(systemName: "xmark.circle.fill").font(.system(size: 14)).foregroundStyle(Palette.tertiary)
-                    }
-                    .buttonStyle(.press)
-                    .accessibilityLabel("Suche leeren")
-                }
-            }
-            .padding(.horizontal, 12)
-            .frame(height: 42)
-            .background(Palette.fill, in: .rect(cornerRadius: 12))
-            .padding(8)
-
-            ScrollView {
-                VStack(alignment: .leading, spacing: 2) {
-                    if query.isEmpty, !recentProjects.isEmpty {
-                        PopupHeader(title: "Zuletzt")
-                        ForEach(recentProjects) { row($0) }
-                        PopupHeader(title: "Alle Projekte").padding(.top, 6)
-                    }
-                    ForEach(matches) { row($0) }
-                    if matches.isEmpty {
-                        Text("Kein Projekt gefunden")
-                            .font(.geist(14)).foregroundStyle(Palette.tertiary)
-                            .padding(.horizontal, 10).padding(.vertical, 12)
-                    }
-                }
-                .padding(.horizontal, 6)
-                .padding(.bottom, 6)
-            }
-            .scrollIndicators(.visible)
-            .scrollDismissesKeyboard(.never)
-            // Sized by everything there is, not by the matches, so the popup
-            // stays put while typing (it would jump above/below the button).
-            .frame(height: listHeight)
-        }
-        .onAppear {
-            // After the popup's entrance, or the field misses the focus.
-            Task {
-                try? await Task.sleep(for: .milliseconds(150))
-                focused = true
-            }
-        }
-    }
-
-    private func row(_ p: API.Project) -> some View {
-        PopupRow(title: p.name, isSelected: p.id == selected) {
+        SearchPicker(
+            items: projects,
+            recent: recent.compactMap { id in projects.first { $0.id == id } },
+            isSelected: { $0?.id == selected },
+            title: \.name,
+            searchText: \.key,
+            placeholder: "Projekt suchen",
+            emptyText: "Kein Projekt gefunden"
+        ) { p in
             Circle().fill(Color(css: p.color)).frame(width: 8, height: 8).frame(width: 18)
-        } action: {
-            pick(p)
+        } pick: { p in
+            if let p { pick(p) }
         }
     }
 }

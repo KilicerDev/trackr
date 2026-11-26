@@ -46,6 +46,11 @@ extension API {
             public let isAdmin: Bool
             public let surfaces: Surfaces
             public let quickCreate: QuickCreate
+            /// Global permissions (role grants not tied to an org or project).
+            public let global: [String]?
+
+            /// "Neues Projekt" — the server checks `project.create` again.
+            public var canCreateProjects: Bool { global?.contains("project.create") ?? false }
         }
 
         public struct Org: Codable, Sendable, Hashable, Identifiable {

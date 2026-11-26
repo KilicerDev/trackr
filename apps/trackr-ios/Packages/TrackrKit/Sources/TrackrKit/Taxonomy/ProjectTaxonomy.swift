@@ -27,3 +27,23 @@ public enum ProjectStatus: String, CaseIterable, Identifiable, Sendable {
         }
     }
 }
+
+// MARK: - Project keys
+
+public enum ProjectKey {
+    /// The web's suggestion while typing a name: one word → its first five
+    /// letters, several → their initials ("Kunden Portal Relaunch" → "KPR").
+    public static func suggest(from name: String) -> String {
+        // Like the web: drop everything but A–Z, 0–9 and spaces ("H&G" → "HG").
+        let cleaned = name.uppercased().filter { ($0.isLetter && $0.isASCII) || $0.isNumber || $0 == " " }
+        let parts = cleaned.split(separator: " ")
+        guard !parts.isEmpty else { return "" }
+        if parts.count == 1 { return String(parts[0].prefix(5)) }
+        return String(parts.compactMap(\.first).prefix(5))
+    }
+
+    /// What the server stores: A–Z and 0–9, at most five.
+    public static func normalize(_ raw: String) -> String {
+        String(raw.uppercased().filter { ($0.isLetter && $0.isASCII) || $0.isNumber }.prefix(5))
+    }
+}
