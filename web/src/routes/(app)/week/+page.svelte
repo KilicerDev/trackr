@@ -39,11 +39,9 @@
 	type SavedWeekView = {
 		view?: 'list' | 'board';
 		weekStart?: string;
-		tab?: 'past' | 'mine' | 'others';
 		// ISO dates the user has collapsed. Persisted by date (not weekday index)
 		// so collapsing one day doesn't collapse that weekday in every week.
 		collapsedDates?: string[];
-		unscheduledCollapsed?: boolean;
 		// Task filters (status, priority, assignee, project, tags). Filtered-out
 		// tasks still count towards the day/week totals so the capacity picture
 		// holds. Defaults to hiding closed (done, cancelled) tasks.
@@ -259,57 +257,6 @@
 		return proj ? `/projects/${proj.id}` : undefined;
 	}
 
-	type UnscheduledTab = 'past' | 'mine' | 'others';
-	const validTab = (t: unknown): t is UnscheduledTab =>
-		t === 'past' || t === 'mine' || t === 'others';
-	let unscheduledTab = $state<UnscheduledTab>(validTab(saved.tab) ? saved.tab : 'past');
-	function setUnscheduledTab(t: UnscheduledTab) {
-		unscheduledTab = t;
-		saveView('week', { tab: t });
-	}
-
-	let unscheduledCollapsed = $state(saved.unscheduledCollapsed === true);
-	function toggleUnscheduled() {
-		unscheduledCollapsed = !unscheduledCollapsed;
-		saveView('week', { unscheduledCollapsed });
-	}
-
-	const unscheduled = $derived(unscheduledFor(unscheduledTab));
-
-	function unscheduledFor(tab: UnscheduledTab): Task[] {
-		// Open = still actionable; we never surface done/in-review here. The
-		// week's filters apply too, before each tab's cap.
-		const isOpen = (t: Task) =>
-			!isClosedStatus(t.status) && t.status !== 'in_review' && visibleTask(t);
-		const me = data.currentUserId;
-		const mine = (t: Task) => t.assignee === me || (t.assignees ?? []).includes(me);
-
-		if (tab === 'past') {
-			// Open tasks I planned for a day in a week before this one — so I
-			// don't forget the overdue work. Oldest first.
-			return data.tasks
-				.filter((t) => isOpen(t) && !!t.plannedFor && t.plannedFor < data.weekStartIso)
-				.sort((a, b) =>
-					a.plannedFor! < b.plannedFor! ? -1 : a.plannedFor! > b.plannedFor! ? 1 : 0
-				)
-				.slice(0, 16);
-		}
-
-		if (tab === 'mine') {
-			// In my week, no specific date yet, assigned to me.
-			return data.tasks
-				.filter((t) => isOpen(t) && t.inMyPlan && !t.plannedFor && mine(t))
-				.slice(0, 16);
-		}
-
-		// Others: every other open task without a specific date — including
-		// ones assigned to someone else. Bookmarked rows sort to the top.
-		const rest = data.tasks.filter((t) => isOpen(t) && !t.plannedFor && !(t.inMyPlan && mine(t)));
-		const planned = rest.filter((t) => t.inMyPlan);
-		const others = rest.filter((t) => !t.inMyPlan);
-		return [...planned, ...others].slice(0, 16);
-	}
-
 	function weekRangeLabel(): string {
 		if (data.weekDates.length === 0) return '';
 		return `${formatDateShort(data.weekDates[0])} – ${formatDateShort(data.weekDates[6])}`;
@@ -365,25 +312,6 @@
 		goto(`/week?week=${resolved}`, { noScroll: true, keepFocus: true });
 	}
 </script>
-
-{#snippet unscheduledTabs()}
-	<div
-		class="inline-flex h-7 shrink-0 items-center rounded-lg border border-border bg-bg-elev p-0.5 text-[12px]"
-	>
-		{#each [['past', m.week_tab_past()], ['mine', m.week_tab_my_tasks()], ['others', m.week_tab_others()]] as [k, lbl] (k)}
-			<button
-				type="button"
-				onclick={() => setUnscheduledTab(k as UnscheduledTab)}
-				aria-pressed={unscheduledTab === k}
-				class="h-full rounded-md px-2.5 transition-colors {unscheduledTab === k
-					? 'bg-surface-2 text-text'
-					: 'text-text-3 hover:text-text'}"
-			>
-				{lbl}
-			</button>
-		{/each}
-	</div>
-{/snippet}
 
 <svelte:head><title>{pageTitle(m.week_title())}</title></svelte:head>
 
@@ -478,8 +406,6 @@
 			}))}
 			todayIso={data.todayIso}
 			visible={visibleTask}
-			{unscheduled}
-			{unscheduledTabs}
 			{projectHref}
 			{dayNote}
 			onselect={(task, iso) => openFromDay(task, iso)}
@@ -599,49 +525,6 @@
 					</section>
 				{/each}
 			</div>
-
-			<section class="pb-6 md:min-w-[960px]">
-				<div
-					class="sticky top-0 z-[5] flex h-10 w-full items-center gap-2.5 border-b border-border bg-bg-elev pr-3 pl-4 sm:pl-5"
-				>
-					<button
-						type="button"
-						onclick={toggleUnscheduled}
-						class="flex h-full min-w-0 flex-1 items-center gap-2.5 text-left"
-					>
-						<span
-							class="text-text-3 transition-transform {unscheduledCollapsed ? '-rotate-90' : ''}"
-						>
-							<Icon name="chevron" size={13} />
-						</span>
-						<span class="text-[14px] font-medium text-text">{m.week_unscheduled()}</span>
-						<span class="font-mono text-[12px] text-text-4">· {unscheduled.length}</span>
-					</button>
-					{@render unscheduledTabs()}
-				</div>
-				{#if !unscheduledCollapsed}
-					<div transition:slide={{ duration: 180, easing: cubicOut }}>
-						{#each unscheduled as t (t.id)}
-							<TaskRow
-								task={t}
-								selected={selectedId === t.id}
-								showProject
-								showTime
-								onclick={() => openFromDay(t, null)}
-							/>
-						{/each}
-						{#if unscheduled.length === 0}
-							<div
-								class="flex items-center gap-2 border-b border-border/60 px-4 py-3 text-[13px] sm:px-5"
-							>
-								<Icon name="check" size={14} class="text-text-3" />
-								<span class="text-text-2">{m.week_inbox_zero()}</span>
-								<span class="text-text-4">{m.week_unscheduled_hint()}</span>
-							</div>
-						{/if}
-					</div>
-				{/if}
-			</section>
 		</div>
 	{/if}
 </div>

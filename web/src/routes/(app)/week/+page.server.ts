@@ -6,9 +6,6 @@ import { and, eq, gte, lte, sql } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { taskTimeLog } from '$lib/server/db/app.schema';
 
-// Rows shown in the unscheduled "others" tab (the page slices to the same).
-const UNSCHEDULED_LIMIT = 16;
-
 function isoDate(d: Date): string {
 	return d.toISOString().slice(0, 10);
 }
@@ -56,15 +53,12 @@ export const load: ServerLoad = async ({ locals, url, depends }) => {
 		plannerUserId: locals.user.id,
 		projectIds: access.all ? undefined : [...access.ids]
 	};
-	// The week needs two sets, not the whole corpus: everything in my plan
-	// (dated for any week, or undated), which feeds the day columns and the
-	// "past" and "mine" tabs; and the newest open tasks nobody planned into my
-	// week yet, for the "others" tab, capped the way the page caps that tab.
+	// The week needs everything in my plan, not the whole corpus: it feeds
+	// the day columns (open tasks from earlier days carry over onto today).
 	// Plus my time per task per day this week, so a task also shows on the
 	// days I worked on it.
-	const [inPlan, unplanned, logRows] = await Promise.all([
+	const [inPlan, logRows] = await Promise.all([
 		loadTaskSummaries({ ...scope, inMyPlanOnly: true }),
-		loadTaskSummaries({ ...scope, unplannedOpenOnly: true, limit: UNSCHEDULED_LIMIT }),
 		db
 			.select({
 				taskUuid: taskTimeLog.taskId,
@@ -81,10 +75,10 @@ export const load: ServerLoad = async ({ locals, url, depends }) => {
 			)
 			.groupBy(taskTimeLog.taskId, taskTimeLog.loggedAt)
 	]);
-	const tasks = [...inPlan, ...unplanned];
+	const tasks = [...inPlan];
 
-	// Tasks I logged time on this week that neither set holds (never planned
-	// by me, or not among the newest open ones). Same visibility scope.
+	// Tasks I logged time on this week that aren't in my plan. Same
+	// visibility scope.
 	const loaded = new Set(tasks.map((t) => t.uuid));
 	const missing = [...new Set(logRows.map((r) => r.taskUuid))].filter((id) => !loaded.has(id));
 	if (missing.length > 0) tasks.push(...(await loadTaskSummaries({ ...scope, ids: missing })));

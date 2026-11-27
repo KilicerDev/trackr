@@ -1,11 +1,9 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
-	import type { Snippet } from 'svelte';
 	import type { TaskSummary } from '$lib/types';
 	import BoardCard from '$lib/components/tasks/BoardCard.svelte';
 	import Icon from '$lib/components/Icon.svelte';
 	import { resolveProject } from '$lib/stores/lookup.svelte';
-	import { taskTimeMinutes } from '$lib/utils/task';
 	import { dayProjectGroups, type DayEntry } from '$lib/utils/week';
 	import { m } from '$lib/paraglide/messages';
 
@@ -22,8 +20,6 @@
 		days,
 		todayIso,
 		visible: isVisible,
-		unscheduled,
-		unscheduledTabs,
 		projectHref,
 		dayNote,
 		onselect,
@@ -33,14 +29,12 @@
 		todayIso: string;
 		/** The week's filter: hidden tasks still count towards day minutes. */
 		visible: (task: TaskSummary) => boolean;
-		unscheduled: TaskSummary[];
-		unscheduledTabs: Snippet;
 		/** Project detail link for a group header (tasks carry project keys). */
 		projectHref?: (key: string) => string | undefined;
 		/** Chip text for carried-over / worked-on entries. */
 		dayNote?: (entry: DayEntry<TaskSummary>) => DayNote | undefined;
-		/** `iso` is the day column the card was opened from (null: unscheduled). */
-		onselect: (task: TaskSummary, iso: string | null) => void;
+		/** `iso` is the day column the card was opened from. */
+		onselect: (task: TaskSummary, iso: string) => void;
 		onadd: (iso: string) => void;
 	} = $props();
 
@@ -72,29 +66,14 @@
 	});
 </script>
 
-{#snippet card(task: TaskSummary, entry: DayEntry<TaskSummary> | null, iso: string | null)}
-	{@const planned = entry !== null}
-	<!-- Day columns group cards under one project header; the unscheduled
-	     column is a flat mixed list, so its cards keep their own label. -->
-	<div>
-		{#if !planned}
-			{@const project = resolveProject(task.project)}
-			<div class="mb-1.5 flex min-w-0 items-center gap-1.5 px-1 text-[12px] text-text-3">
-				<span
-					class="h-2 w-2 shrink-0 rounded-full"
-					style:background={project?.color ?? 'var(--text-3)'}
-				></span>
-				<span class="truncate">{project?.name ?? task.project}</span>
-			</div>
-		{/if}
-		<BoardCard
-			{task}
-			showPlanned={!planned}
-			timeLabel={formatMinutes(entry ? entry.minutes : (taskTimeMinutes(task) ?? 60))}
-			dayNote={entry ? dayNote?.(entry) : undefined}
-			onclick={() => onselect(task, iso)}
-		/>
-	</div>
+{#snippet card(task: TaskSummary, entry: DayEntry<TaskSummary>, iso: string)}
+	<BoardCard
+		{task}
+		showPlanned={false}
+		timeLabel={formatMinutes(entry.minutes)}
+		dayNote={dayNote?.(entry)}
+		onclick={() => onselect(task, iso)}
+	/>
 {/snippet}
 
 {#snippet groupHeader(key: string, name: string, color: string, count: number, minutes: number)}
@@ -193,31 +172,5 @@
 				</div>
 			</section>
 		{/each}
-		<section
-			aria-label={m.week_unscheduled()}
-			class="flex h-full w-[85vw] max-w-[300px] shrink-0 flex-col"
-		>
-			<div
-				class="grid shrink-0 grid-rows-[1.5rem_1.75rem] gap-2 border-b border-border bg-surface/40 px-4 py-3"
-			>
-				<div class="flex items-center gap-2">
-					<h2 class="text-[14px] font-semibold text-text">{m.week_unscheduled()}</h2>
-					<span class="ml-auto font-mono text-[12px] text-text-3">{unscheduled.length}</span>
-				</div>
-				<div class="flex items-center">
-					{@render unscheduledTabs()}
-				</div>
-			</div>
-			<div class="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
-				{#each unscheduled as task (task.id)}
-					{@render card(task, null, null)}
-				{:else}
-					<div class="px-1 py-4 text-[13px]">
-						<p class="text-text-2">{m.week_inbox_zero()}</p>
-						<p class="mt-1 text-text-3">{m.week_unscheduled_hint()}</p>
-					</div>
-				{/each}
-			</div>
-		</section>
 	</div>
 </div>
