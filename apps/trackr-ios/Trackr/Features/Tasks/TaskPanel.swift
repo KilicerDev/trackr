@@ -274,7 +274,7 @@ struct TaskPanelHeader: View {
                 .focused($focus, equals: .description)
                 .lineLimit(1 ... 14)
         } else if !text.isEmpty {
-            Text(RichBody.attributed(text, size: 15, name: userName))
+            RichBodyText(text: text, size: 15, name: userName)
                 .font(.body15)
                 .foregroundStyle(Palette.inkSoft)
                 .tint(Palette.ink)

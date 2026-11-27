@@ -143,7 +143,7 @@ struct TaskActivityList: View {
             } content: {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(user(comment.user)?.name ?? "Unbekannt").font(.geist(14, .semibold)).foregroundStyle(Palette.ink)
-                    Text(RichBody.attributed(comment.text, size: 14.5) { user($0)?.name })
+                    RichBodyText(text: comment.text, size: 14.5) { user($0)?.name }
                         .font(.geist(14.5))
                         .foregroundStyle(Palette.inkSoft)
                         .tint(Palette.ink)

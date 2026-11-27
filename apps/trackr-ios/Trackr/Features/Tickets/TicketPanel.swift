@@ -291,7 +291,7 @@ struct TicketPanelHeader: View {
                 .focused($focus, equals: .description)
                 .lineLimit(1 ... 14)
         } else if !text.isEmpty {
-            Text(RichBody.attributed(text, size: 15, name: userName))
+            RichBodyText(text: text, size: 15, name: userName)
                 .font(.body15)
                 .foregroundStyle(Palette.inkSoft)
                 .tint(Palette.ink)
@@ -487,7 +487,7 @@ struct TicketConversation: View {
                     Spacer(minLength: 6)
                     Text(date(message)).font(.geist(12.5)).foregroundStyle(Palette.secondary)
                 }
-                Text(RichBody.attributed(message.body, size: 14.5) { user($0)?.name })
+                RichBodyText(text: message.body, size: 14.5) { user($0)?.name }
                     .font(.geist(14.5))
                     .foregroundStyle(Palette.inkSoft)
                     .tint(Palette.ink)

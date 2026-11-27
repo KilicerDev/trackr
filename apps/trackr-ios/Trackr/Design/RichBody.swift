@@ -3,7 +3,8 @@
 //  @-mention (`@[Name](id)`) and `!` reference (`~[WEB-12](task:id)`)
 //  tokens, drawn as quiet neutral pills. Names are re-resolved from the
 //  directory so renames show; references are links that open the ticket,
-//  task or project in place (`.opensReferences()`).
+//  task or project in place (`.opensReferences()`). Markdown tables (GFM
+//  pipe tables) are cut out and drawn as a grid by `RichBodyText`.
 //
 
 import SwiftUI
@@ -80,6 +81,158 @@ enum RichBody {
 
     private static func encoded(_ id: String) -> String {
         id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/()"))) ?? id
+    }
+}
+
+// MARK: - Blocks (text and tables)
+
+extension RichBody {
+    enum Block: Equatable {
+        case text(String)
+        /// Cell texts per row; the first row is the header.
+        case table([[String]])
+    }
+
+    /// Splits a body into text runs and GFM pipe tables (a header row, a
+    /// `---|---` delimiter row, then body rows until a blank line or a line
+    /// without a pipe). Tables inside ``` fences stay text.
+    static func blocks(_ text: String) -> [Block] {
+        let lines = text.components(separatedBy: "\n")
+        var blocks: [Block] = []
+        var pending: [String] = []
+        var inFence = false
+        var i = 0
+
+        func flushText() {
+            let joined = pending.joined(separator: "\n").trimmingCharacters(in: .newlines)
+            if !joined.isEmpty { blocks.append(.text(joined)) }
+            pending = []
+        }
+
+        while i < lines.count {
+            let line = lines[i]
+            if line.trimmingCharacters(in: .whitespaces).hasPrefix("```") { inFence.toggle() }
+            if !inFence, i + 1 < lines.count, line.contains("|"), isDelimiterRow(lines[i + 1]) {
+                let header = cells(line)
+                var rows = [header]
+                var j = i + 2
+                while j < lines.count, lines[j].contains("|"),
+                      !lines[j].trimmingCharacters(in: .whitespaces).isEmpty {
+                    var row = cells(lines[j])
+                    // Pad or cut to the header's width, like GFM.
+                    if row.count < header.count { row += Array(repeating: "", count: header.count - row.count) }
+                    rows.append(Array(row.prefix(header.count)))
+                    j += 1
+                }
+                flushText()
+                blocks.append(.table(rows))
+                i = j
+                continue
+            }
+            pending.append(line)
+            i += 1
+        }
+        flushText()
+        return blocks
+    }
+
+    private static func isDelimiterRow(_ line: String) -> Bool {
+        let parts = cells(line)
+        guard !parts.isEmpty, line.contains("-") else { return false }
+        return parts.allSatisfy { part in
+            var core = Substring(part)
+            if core.hasPrefix(":") { core = core.dropFirst() }
+            if core.hasSuffix(":") { core = core.dropLast() }
+            return !core.isEmpty && core.allSatisfy { $0 == "-" }
+        }
+    }
+
+    /// The cells of one table row: outer pipes dropped, `\|` kept literal.
+    private static func cells(_ line: String) -> [String] {
+        var row = line.trimmingCharacters(in: .whitespaces)
+        if row.hasPrefix("|") { row.removeFirst() }
+        if row.hasSuffix("|"), !row.hasSuffix("\\|") { row.removeLast() }
+        var out: [String] = []
+        var cell = ""
+        var escaped = false
+        for character in row {
+            if escaped {
+                cell.append(character == "|" ? "|" : "\\\(character)")
+                escaped = false
+            } else if character == "\\" {
+                escaped = true
+            } else if character == "|" {
+                out.append(cell.trimmingCharacters(in: .whitespaces))
+                cell = ""
+            } else {
+                cell.append(character)
+            }
+        }
+        if escaped { cell.append("\\") }
+        out.append(cell.trimmingCharacters(in: .whitespaces))
+        return out
+    }
+}
+
+/// A description, comment or message body: rich text, with markdown tables
+/// drawn as a grid. Font, color and tint come from the environment, like a
+/// plain `Text`.
+struct RichBodyText: View {
+    let text: String
+    var size: CGFloat
+    var name: (String) -> String? = { _ in nil }
+
+    var body: some View {
+        let blocks = RichBody.blocks(text)
+        if blocks.count <= 1, case .text(let value)? = blocks.first {
+            Text(RichBody.attributed(value, size: size, name: name))
+        } else if blocks.isEmpty {
+            Text(RichBody.attributed(text, size: size, name: name))
+        } else {
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
+                    switch block {
+                    case .text(let value):
+                        Text(RichBody.attributed(value, size: size, name: name))
+                    case .table(let rows):
+                        RichTable(rows: rows, size: size - 1, name: name)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A pipe table in a body; same look as Wissen tables, sideways scroll
+/// when it's wider than the panel.
+private struct RichTable: View {
+    let rows: [[String]]
+    let size: CGFloat
+    let name: (String) -> String?
+
+    var body: some View {
+        ScrollView(.horizontal) {
+            Grid(alignment: .topLeading, horizontalSpacing: 0, verticalSpacing: 0) {
+                ForEach(Array(rows.enumerated()), id: \.offset) { r, row in
+                    GridRow {
+                        ForEach(Array(row.enumerated()), id: \.offset) { _, cell in
+                            let isHeader = r == 0
+                            Text(RichBody.attributed(cell, size: size, name: name))
+                                .font(.geist(size, isHeader ? .semibold : .regular))
+                                .foregroundStyle(isHeader ? Palette.ink : Palette.inkSoft)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 8)
+                                .frame(minWidth: 72, maxWidth: 240, maxHeight: .infinity, alignment: .topLeading)
+                                .background(isHeader ? Palette.band : Palette.raised)
+                                .overlay(Rectangle().strokeBorder(Palette.hairline, lineWidth: 0.5))
+                        }
+                    }
+                }
+            }
+            .clipShape(.rect(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Palette.hairline))
+        }
+        .scrollIndicators(.hidden)
     }
 }
 
