@@ -195,7 +195,8 @@ struct MentionScope {
 /// (tickets, staff only) a lock inside the field flips reply ↔ internal
 /// note; a note turns the field amber so it's never sent by mistake.
 /// With `mentions`, `@` and `!` at the caret open a picker above the field;
-/// picks show as `@Name` / `WEB-12` and are sent as the web's tokens.
+/// a pick becomes an atomic pill in the field (`MentionField`) and is sent
+/// as the web's token.
 struct CommentComposer: View {
     var placeholder = "Kommentar schreiben…"
     var internalNote: Binding<Bool>?
@@ -205,16 +206,13 @@ struct CommentComposer: View {
 
     @Environment(Workspace.self) private var workspace
     @Environment(OverlayCenter.self) private var overlays
-    @State private var text = ""
-    @State private var selection: TextSelection?
-    @State private var picks = MentionDraft()
+    @State private var field = MentionFieldModel()
     @State private var refResults: [API.RefCandidate] = []
     @State private var files: [UploadFile] = []
     @State private var isSending = false
-    @FocusState private var focused: Bool
 
     private var canSend: Bool {
-        !isSending && (!files.isEmpty || !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        !isSending && (!files.isEmpty || !field.isEmpty)
     }
 
     private var isNote: Bool { internalNote?.wrappedValue ?? false }
@@ -244,22 +242,13 @@ struct CommentComposer: View {
         .animation(Motion.snappy, value: isNote)
         .animation(Motion.respecting(Motion.snappy), value: files.isEmpty)
         .animation(Motion.respecting(Motion.snappy), value: hasSuggestions)
-        .onChange(of: text) { picks.prune(text) }
         .task(id: refSearch) { await searchRefs() }
     }
 
     // MARK: Mentions
 
-    /// UTF-16 caret offset; the end when the field hasn't reported one.
-    private var caret: Int {
-        let length = text.utf16.count
-        guard let selection, case .selection(let range) = selection.indices,
-              range.upperBound <= text.endIndex else { return length }
-        return min(max(range.upperBound.utf16Offset(in: text), 0), length)
-    }
-
     private var query: MentionDraft.Query? {
-        guard focused, let mentions, let query = MentionDraft.query(in: text, caret: caret) else { return nil }
+        guard let mentions, let query = field.query else { return nil }
         if query.kind == .ref, mentions.refTypes.isEmpty { return nil }
         return query
     }
@@ -351,29 +340,29 @@ struct CommentComposer: View {
     }
 
     private func pick(_ user: API.MentionUser) {
-        guard let query else { return }
-        place(picks.insertMention(user, replacing: query.range, in: text))
+        field.insertPill(display: "@" + user.name, token: RichTokens.mentionToken(name: user.name, id: user.id))
+        refResults = []
     }
 
     private func pick(_ ref: API.RefCandidate) {
-        guard let query, let inserted = picks.insertRef(ref, replacing: query.range, in: text) else { return }
-        place(inserted)
-    }
-
-    private func place(_ inserted: (text: String, caret: Int)) {
-        text = inserted.text
-        selection = TextSelection(insertionPoint: String.Index(utf16Offset: inserted.caret, in: inserted.text))
+        guard let type = ref.refType, let display = ref.displayId, !display.isEmpty else { return }
+        field.insertPill(display: display, token: RichTokens.refToken(display: display, type: type, id: ref.id))
         refResults = []
     }
 
     private var row: some View {
         HStack(alignment: .bottom, spacing: 10) {
             HStack(alignment: .bottom, spacing: 2) {
-                TextField(isNote ? "Interne Notiz (nur fürs Team)…" : placeholder, text: $text, selection: $selection, axis: .vertical)
-                    .font(.body15)
-                    .foregroundStyle(Palette.ink)
-                    .lineLimit(1 ... 5)
-                    .focused($focused)
+                MentionField(model: field)
+                    .overlay(alignment: .topLeading) {
+                        if field.isEmpty {
+                            Text(isNote ? "Interne Notiz (nur fürs Team)…" : placeholder)
+                                .font(.body15)
+                                .foregroundStyle(Palette.tertiary)
+                                .lineLimit(1)
+                                .allowsHitTesting(false)
+                        }
+                    }
                     .padding(.vertical, 14)
                     .frame(minHeight: Self.fieldHeight)
                 // Centered on the one-line field; stays in the last row
@@ -433,7 +422,7 @@ struct CommentComposer: View {
     }
 
     private func submit() {
-        let typed = picks.serialized(text).trimmingCharacters(in: .whitespacesAndNewlines)
+        let typed = field.serialized().trimmingCharacters(in: .whitespacesAndNewlines)
         // The server wants text; files alone say what they are.
         let body = typed.isEmpty ? "Anhang: " + files.map(\.name).joined(separator: ", ") : typed
         guard canSend else { return }
@@ -443,11 +432,8 @@ struct CommentComposer: View {
             defer { isSending = false }
             do {
                 try await send(body, sending)
-                animate {
-                    text = ""
-                    files = []
-                }
-                picks.reset()
+                field.clear()
+                animate { files = [] }
             } catch {
                 overlays.error(error)
             }
