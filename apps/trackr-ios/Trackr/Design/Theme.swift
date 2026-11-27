@@ -10,7 +10,7 @@ import TrackrKit
 // MARK: - Palette
 
 enum Palette {
-    /// Window background (behind the board), with a lime glow top-left.
+    /// Window background (behind the board).
     static let canvas = Color(hex: 0xF2F2EE)
     /// The board container, panels and modals.
     static let surface = Color(hex: 0xFBFBF9)
@@ -33,6 +33,9 @@ enum Palette {
     static let lime = Color(hex: 0xCDEA7C)
     static let limeDeep = Color(hex: 0xB3D94F)
     static let limeInk = Color(hex: 0x2D3A08)
+
+    /// The Trackr brand coral — the logo bars, nothing else.
+    static let brand = Color(hex: 0xFF4867)
 
     static let danger = Color(hex: 0xD4491F)
     static let dangerSoft = Color(hex: 0xF8DDD3)
@@ -225,20 +228,10 @@ func animate<Result>(_ animation: Animation = Motion.snappy, _ body: () throws -
 
 // MARK: - Backdrop
 
-/// The window background: canvas with a soft lime glow in the top-left
-/// corner, like the web app.
+/// The window background: plain canvas, edge to edge.
 struct CanvasBackground: View {
     var body: some View {
-        Palette.canvas
-            .overlay(alignment: .topLeading) {
-                RadialGradient(
-                    colors: [Palette.lime.opacity(0.42), Palette.lime.opacity(0)],
-                    center: .topLeading, startRadius: 0, endRadius: 520
-                )
-                .frame(width: 900, height: 620)
-                .allowsHitTesting(false)
-            }
-            .ignoresSafeArea()
+        Palette.canvas.ignoresSafeArea()
     }
 }
 

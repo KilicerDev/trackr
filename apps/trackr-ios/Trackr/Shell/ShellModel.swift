@@ -23,8 +23,8 @@ enum AppSection: String, CaseIterable, Identifiable {
     var icon: String {
         switch self {
         case .home: "house"
-        case .tasks: "checkmark.square"
-        case .tickets: "tray"
+        case .tasks: "checklist"
+        case .tickets: "ticket"
         case .week: "calendar"
         case .chat: "bubble.left"
         case .projects: "folder"

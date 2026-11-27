@@ -321,20 +321,15 @@ struct TopBar: View {
                     .frame(width: isWide ? 28 : nil)
                 // Phones: the island takes the middle, the mark stays.
                 if isWide {
-                    Text(workspaceName)
+                    Text(verbatim: "Trackr")
                         .font(.geist(18, .semibold))
                         .foregroundStyle(Palette.ink)
                         .lineLimit(1)
-                        .truncationMode(.tail)
                 }
             }
             .padding(.leading, isWide ? 4 : 0)
         }
         .buttonStyle(.pressSoft)
-    }
-
-    private var workspaceName: String {
-        auth.accounts.first { $0.host == workspace.host }?.label ?? workspace.host.host() ?? "trackr"
     }
 
     private var searchField: some View {

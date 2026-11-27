@@ -49,26 +49,25 @@ struct AvatarStack: View {
     }
 }
 
-/// The trackr mark: four lime bars. While `isLive` (a timer runs) they
-/// sway like a level meter.
+/// The Trackr logo: three coral bars in a square, as on the app icon and
+/// the web. While `isLive` (a timer runs) they sway like a level meter.
 struct LogoMark: View {
     var isLive = false
     var height: CGFloat = 20
 
-    private let rest: [CGFloat] = [0.55, 0.85, 1, 0.7]
-
     var body: some View {
         TimelineView(.animation(paused: !isLive)) { context in
             let t = context.date.timeIntervalSinceReferenceDate
-            HStack(alignment: .bottom, spacing: height * 0.14) {
-                ForEach(0 ..< 4) { i in
-                    let wave = isLive ? 0.25 * sin(t * 3.4 + Double(i) * 1.3) : 0
-                    Capsule()
-                        .fill(i == 2 ? Palette.limeDeep : Palette.lime)
-                        .frame(width: height * 0.16, height: height * max(0.3, min(1, rest[i] + wave)))
+            // Proportions of the 16×16 brand SVG: 3.66 wide bars, 1.22 gaps.
+            HStack(alignment: .bottom, spacing: height * 0.0906) {
+                ForEach(0 ..< 3) { i in
+                    let wave = isLive ? 0.2 * (1 + sin(t * 3.4 + Double(i) * 1.3)) / 2 : 0
+                    RoundedRectangle(cornerRadius: height * 0.074, style: .continuous)
+                        .fill(Palette.brand)
+                        .frame(width: height * 0.272, height: height * (1 - wave))
                 }
             }
-            .frame(height: height, alignment: .bottom)
+            .frame(width: height, height: height, alignment: .bottom)
         }
         .accessibilityHidden(true)
     }
