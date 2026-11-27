@@ -11,6 +11,8 @@ public final class TicketStore {
     public private(set) var users: [String: API.DisplayUser] = [:]
     /// Detail (messages, permissions, authors) by ticket id.
     public private(set) var details: [String: API.TicketDetail] = [:]
+    /// Tickets I pinned, as far as their details told us.
+    public private(set) var pinned: Set<String> = []
     public private(set) var state: LoadState = .idle
     public private(set) var segment: TicketSegment = .mine
 
@@ -71,6 +73,9 @@ public final class TicketStore {
         let detail = try await client.ticket(id: id)
         details[id] = detail
         detailTimes.mark(id)
+        if let isPinned = detail.pinned {
+            if isPinned { pinned.insert(id) } else { pinned.remove(id) }
+        }
         users.merge(detail.authors) { current, _ in current }
         if let index = tickets.firstIndex(where: { $0.id == id }) {
             tickets[index] = detail.ticket
@@ -97,6 +102,30 @@ public final class TicketStore {
     public func edit(_ id: String, _ patch: TicketPatch, apply: (inout API.Ticket) -> Void) async throws {
         if let ids = patch.assigneeIds { rememberNames(of: ids, from: details[id]) }
         try await optimistically(id, apply: apply) { try await self.client.updateTicket(id: id, patch) }
+    }
+
+    /// Pins or unpins for me, optimistic. In the "Beobachtet" segment the
+    /// list follows at once.
+    public func setPinned(_ isPinned: Bool, for id: String) async throws {
+        let wasPinned = pinned.contains(id)
+        let listed = ticket(id: id) ?? details[id]?.ticket
+        apply(pinned: isPinned, id: id, ticket: listed)
+        do {
+            try await client.setTicketPinned(id: id, isPinned)
+        } catch {
+            apply(pinned: wasPinned, id: id, ticket: listed)
+            throw error
+        }
+    }
+
+    private func apply(pinned isPinned: Bool, id: String, ticket: API.Ticket?) {
+        if isPinned { pinned.insert(id) } else { pinned.remove(id) }
+        guard segment == .watched else { return }
+        if isPinned {
+            if let ticket, self.ticket(id: id) == nil { tickets.append(ticket) }
+        } else {
+            tickets.removeAll { $0.id == id }
+        }
     }
 
     public func setChecklist(_ checklist: [API.ChecklistEntry], for id: String) async throws {

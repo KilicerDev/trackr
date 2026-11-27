@@ -93,6 +93,8 @@ extension API {
         public let canComment: Bool
         public let canInternalNote: Bool
         public let linkedTasks: [LinkedTask]
+        /// Pinned by me (the "Beobachtet" segment); nil from older servers.
+        public let pinned: Bool?
     }
 
     public struct Created: Codable, Sendable {
@@ -217,6 +219,15 @@ extension APIClient {
     public func setTicketChecklist(id: String, _ checklist: [API.ChecklistEntry]) async throws {
         struct Body: Encodable { let checklist: [API.ChecklistEntry] }
         let _: API.OK = try await put("/api/v1/tickets/\(id)/checklist", body: Body(checklist: checklist))
+    }
+
+    /// Pins or unpins the ticket for me (the watched segment).
+    public func setTicketPinned(id: String, _ pinned: Bool) async throws {
+        struct Empty: Encodable {}
+        struct Result: Decodable { let pinned: Bool }
+        let _: Result = pinned
+            ? try await put("/api/v1/tickets/\(id)/pin", body: Empty())
+            : try await delete("/api/v1/tickets/\(id)/pin")
     }
 
     /// A public reply, or a staff-only internal note.

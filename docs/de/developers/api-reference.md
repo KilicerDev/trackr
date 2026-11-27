@@ -84,6 +84,7 @@ In Listenzeilen ist `id` die lesbare Referenz und `uuid` die Datenbank-ID; verwe
 | `DELETE` | `/tickets/:id`                                | Löschen.                                                                                                                                       |
 | `POST`   | `/tickets/:id/messages`                       | Öffentliche Antwort, oder `{ internal: true }` für eine Team-Notiz.                                                                            |
 | `PUT`    | `/tickets/:id/checklist`                      | Gesamte Checkliste ersetzen.                                                                                                                   |
+| `PUT`    | `/tickets/:id/pin`                            | Für sich anpinnen (Segment „Beobachtet“); `DELETE` löst. Das Detail liefert `pinned`.                                                          |
 | `POST`   | `/tickets/:id/tasks`                          | In eine verknüpfte Projektaufgabe umwandeln (nur Team).                                                                                        |
 
 ## Projekte

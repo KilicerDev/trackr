@@ -3,7 +3,8 @@
 //           with ticket-level `attachments` and per-message `attachments`;
 //           agents also get the assignable-users picker directory; repliers
 //           get `mentionUsers` (the ticket's notify audience, `internal`
-//           marks staff — see $lib/server/mention-directory.ts).
+//           marks staff — see $lib/server/mention-directory.ts); `pinned`
+//           says whether the caller pinned it (PUT/DELETE ./pin).
 //   PATCH { subject?, description?, status?, priority?, category?,
 //   assigneeIds?, tags? } — the edits the app offers (checklist has its own
 //   PUT ./checklist).
@@ -18,13 +19,16 @@ import {
 	loadTicketMessages
 } from '$lib/server/tickets';
 import { listLinkedTasks } from '$lib/server/tasks';
+import { and, eq } from 'drizzle-orm';
+import { db } from '$lib/server/db';
+import { ticketFavorite } from '$lib/server/db/app.schema';
 import { loadTicketMentionDirectory } from '$lib/server/mention-directory';
 import { m } from '$lib/paraglide/messages';
 import { apiError, json, readJson, requireUser } from '$lib/server/api/guard';
 import type { RequestHandler } from './$types';
 
 export const GET: RequestHandler = async ({ locals, params }) => {
-	requireUser(locals);
+	const me = requireUser(locals);
 	const ticket = await getTicket(params.id);
 	if (!ticket) apiError(404, m.tickets_not_found());
 	if (!(await canViewTicket(locals, ticket))) apiError(403, m.tickets_no_access());
@@ -71,6 +75,11 @@ export const GET: RequestHandler = async ({ locals, params }) => {
 	const mentionUsers = canComment ? await loadTicketMentionDirectory(locals, ticket) : [];
 	// Tasks converted from this ticket — internal back-links, staff-only.
 	const linkedTasks = staff ? await listLinkedTasks(ticket.id) : [];
+	const [pin] = await db
+		.select({ ticketId: ticketFavorite.ticketId })
+		.from(ticketFavorite)
+		.where(and(eq(ticketFavorite.userId, me.id), eq(ticketFavorite.ticketId, ticket.id)))
+		.limit(1);
 
 	return json({
 		ticket,
@@ -82,7 +91,8 @@ export const GET: RequestHandler = async ({ locals, params }) => {
 		canEdit,
 		canComment,
 		canInternalNote: staff,
-		linkedTasks
+		linkedTasks,
+		pinned: !!pin
 	});
 };
 

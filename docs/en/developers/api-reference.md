@@ -84,6 +84,7 @@ In list rows `id` is the human-readable reference and `uuid` the database id; us
 | `DELETE` | `/tickets/:id`                                | Delete.                                                                                                                                 |
 | `POST`   | `/tickets/:id/messages`                       | Public reply, or `{ internal: true }` for a staff note.                                                                                 |
 | `PUT`    | `/tickets/:id/checklist`                      | Replace the whole checklist array.                                                                                                      |
+| `PUT`    | `/tickets/:id/pin`                            | Pin for yourself (the watched segment); `DELETE` unpins. The detail says `pinned`.                                                      |
 | `POST`   | `/tickets/:id/tasks`                          | Convert into a linked project task (team only).                                                                                         |
 
 ## Projects

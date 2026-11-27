@@ -100,6 +100,19 @@ struct TicketPanel: View {
             .frame(height: 32)
             .background(Palette.fill, in: .capsule)
             Spacer()
+            let isPinned = store.pinned.contains(ticket.id)
+            IconButton(systemImage: isPinned ? "pin.fill" : "pin", size: 40, isActive: isPinned,
+                       label: isPinned ? "Nicht mehr anpinnen" : "Anpinnen") {
+                Task {
+                    do {
+                        try await store.setPinned(!isPinned, for: ticket.id)
+                        overlays.toast(isPinned ? "Nicht mehr angepinnt" : "Angepinnt – unter „Beobachtet“", tone: .success)
+                    } catch {
+                        overlays.error(error)
+                    }
+                }
+            }
+            .sensoryFeedback(.selection, trigger: isPinned)
             IconButton(systemImage: "link", size: 40, label: "Link kopieren") {
                 UIPasteboard.general.url = workspace.host.appending(path: "tickets").appending(path: ticket.id)
                 overlays.toast("Link kopiert", tone: .success)
