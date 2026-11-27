@@ -26,6 +26,8 @@ extension API {
         public let messageCount: Int?
         /// ISO 8601 instant.
         public let lastMessageAt: String?
+        /// When staff first replied (ISO 8601); nil = still awaiting one.
+        public let firstResponseAt: String?
         public let createdAt: String?
         public let updatedAt: String?
 
@@ -33,7 +35,7 @@ extension API {
             case id, key = "displayId"
             case orgId, orgSlug, orgName, orgColor, subject, description, status, priority, category,
                  channel, customerId, assignees, tags, checklist, messageCount, lastMessageAt,
-                 createdAt, updatedAt
+                 firstResponseAt, createdAt, updatedAt
         }
 
         public var ticketStatus: TicketStatus { TicketStatus(rawValue: status) ?? .open }

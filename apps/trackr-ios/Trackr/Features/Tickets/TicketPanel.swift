@@ -140,6 +140,20 @@ struct TicketPanel: View {
                 Text(Timestamp.date(from: ticket.createdAt).map { Format.day($0, withYear: true) } ?? "—")
                     .font(.body15).foregroundStyle(Palette.ink)
             }
+            PropertyRow(label: "Erste Antwort") {
+                if let answered = Timestamp.date(from: ticket.firstResponseAt) {
+                    Text(Format.day(answered, withYear: true)).font(.body15).foregroundStyle(Palette.ink)
+                } else if ticket.awaitsFirstResponse {
+                    HStack(spacing: 8) {
+                        Circle().fill(Palette.waiting).frame(width: 8, height: 8)
+                        Text(["Ausstehend", TicketFacts.relative(Timestamp.date(from: ticket.createdAt))]
+                            .compactMap(\.self).joined(separator: " · "))
+                            .font(.body15).foregroundStyle(Palette.ink).lineLimit(1)
+                    }
+                } else {
+                    Text("—").font(.body15).foregroundStyle(Palette.tertiary)
+                }
+            }
         }
     }
 

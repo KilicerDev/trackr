@@ -69,6 +69,7 @@ struct TicketMeta: View {
             ViewThatFits(in: .horizontal) {
                 pieces(now: context.date, organization: showsOrganization)
                 pieces(now: context.date, organization: false)
+                pieces(now: context.date, organization: false, compact: true)
             }
             .font(.meta)
             .monospacedDigit()
@@ -76,8 +77,21 @@ struct TicketMeta: View {
         }
     }
 
-    private func pieces(now: Date, organization: Bool) -> some View {
+    private func pieces(now: Date, organization: Bool, compact: Bool = false) -> some View {
         HStack(spacing: 12) {
+            if ticket.awaitsFirstResponse {
+                HStack(spacing: 6) {
+                    Circle().fill(Palette.waiting).frame(width: 7, height: 7)
+                    if compact {
+                        Text("Wartet auf Antwort").foregroundStyle(Palette.inkSoft)
+                    } else {
+                        Text(["Wartet auf erste Antwort", TicketFacts.relative(Timestamp.date(from: ticket.createdAt), now: now)]
+                            .compactMap(\.self).joined(separator: " · "))
+                            .foregroundStyle(Palette.inkSoft)
+                    }
+                }
+                .fixedSize()
+            }
             if organization, let name = ticket.orgName {
                 HStack(spacing: 6) {
                     Circle().fill(Color(css: ticket.orgColor)).frame(width: 7, height: 7)
@@ -88,7 +102,8 @@ struct TicketMeta: View {
             if let count = ticket.messageCount, count > 0 {
                 label("bubble.left") { Text("\(count)").foregroundStyle(Palette.inkSoft) }
             }
-            if let when = TicketFacts.relative(ticket.lastActivity, now: now) {
+            // The waiting line already says how old the ticket is.
+            if !ticket.awaitsFirstResponse, let when = TicketFacts.relative(ticket.lastActivity, now: now) {
                 label("clock") { Text(when).foregroundStyle(Palette.inkSoft) }
             }
         }

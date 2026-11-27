@@ -42,6 +42,8 @@ enum Palette {
     static let dangerInk = Color(hex: 0x9A3214)
     static let overrun = Color(hex: 0xEE9A78)
     /// Internal notes (staff only): a soft amber, never mistaken for a reply.
+    /// The dot on tickets still waiting for a first staff reply (web: #e9c46a).
+    static let waiting = Color(hex: 0xE9C46A)
     static let note = Color(hex: 0xF7EDCB)
     static let noteInk = Color(hex: 0x6B5312)
 

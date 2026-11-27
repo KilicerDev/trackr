@@ -63,6 +63,9 @@ extension API.Ticket {
         Timestamp.date(from: lastMessageAt) ?? Timestamp.date(from: updatedAt) ?? Timestamp.date(from: createdAt)
     }
 
+    /// Open and no staff reply yet — "Wartet auf erste Antwort" (web parity).
+    var awaitsFirstResponse: Bool { !ticketStatus.isClosed && firstResponseAt == nil }
+
     /// High and urgent show as a pill; the rest stay quiet.
     var isPressing: Bool { ticketPriority == .high || ticketPriority == .urgent }
 }
