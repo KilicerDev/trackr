@@ -1,7 +1,7 @@
 import SwiftUI
 import TrackrKit
 
-/// Board card: status + overdue pills and key, title, time or due date,
+/// Board card: status, overdue and blocked pills and key, title, time or due date,
 /// assignees and the play/pause timer button.
 struct TaskCard: View {
     let task: API.Task
@@ -16,6 +16,10 @@ struct TaskCard: View {
             HStack(spacing: 6) {
                 if showsStatus { Pill(text: task.taskStatus.label, tint: task.taskStatus.tint, size: .small) }
                 if task.overdueDays != nil { Pill(text: "Überfällig", tint: .danger, size: .small) }
+                // Waits on a prerequisite that isn't done (web: blocked badge).
+                if task.blocked == true, !task.taskStatus.isClosed {
+                    Pill(text: "Blockiert", tint: Tint(background: Palette.fill, dot: Palette.waiting, text: Palette.inkSoft), size: .small)
+                }
                 Spacer(minLength: 6)
                 Text(task.key)
                     .font(.geist(12.5))
