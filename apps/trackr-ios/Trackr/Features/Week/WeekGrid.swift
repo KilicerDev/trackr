@@ -5,7 +5,8 @@
 //
 //  Blocks: tap opens (task → panel, own block → editor); long-press lifts
 //  it to drag to another time or day, or — released in place — shows its
-//  menu (open, split, timer, take off); the grip at the bottom resizes.
+//  menu (open, finish, split, timer, take off); the grip at the bottom resizes.
+//  A finished block (session over, time logged) stays as a muted record.
 //
 
 import SwiftUI
@@ -399,12 +400,20 @@ struct GridBlock: View {
                     menu = false
                     open()
                 }
-                let running = workspace.timer.isRunning(taskID)
-                PopupRow(title: running ? "Timer stoppen" : "Timer starten") {
-                    Image(systemName: running ? "pause.fill" : "play.fill").frame(width: 18)
-                } action: {
-                    menu = false
-                    TimerActions.toggle(taskID, workspace: workspace, overlays: overlays)
+                if !block.isFinished {
+                    PopupRow(title: "Abschließen…") {
+                        Image(systemName: "checkmark.circle").frame(width: 18)
+                    } action: {
+                        menu = false
+                        animate(Motion.panel) { shell.finishBlock = FinishBlockRequest(blockID: block.id) }
+                    }
+                    let running = workspace.timer.isRunning(taskID)
+                    PopupRow(title: running ? "Timer stoppen" : "Timer starten") {
+                        Image(systemName: running ? "pause.fill" : "play.fill").frame(width: 18)
+                    } action: {
+                        menu = false
+                        TimerActions.toggle(taskID, workspace: workspace, overlays: overlays)
+                    }
                 }
             } else {
                 PopupRow(title: "Bearbeiten") {
@@ -414,7 +423,7 @@ struct GridBlock: View {
                     open()
                 }
             }
-            if block.durationMinutes >= 30 {
+            if block.durationMinutes >= 30, !block.isFinished {
                 PopupRow(title: "Teilen") {
                     Image(systemName: "square.split.1x2").frame(width: 18)
                 } action: {

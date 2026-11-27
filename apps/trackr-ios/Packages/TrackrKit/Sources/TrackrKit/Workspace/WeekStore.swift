@@ -59,8 +59,9 @@ public final class WeekStore {
     /// Created here but not saved yet — can't be moved until it has an id.
     public func isPending(_ id: String) -> Bool { id.hasPrefix("local-") }
 
+    /// Has an open (not finished) block this week.
     public func isScheduled(_ taskID: String) -> Bool {
-        blocks.contains { $0.taskId == taskID }
+        blocks.contains { $0.taskId == taskID && !$0.isFinished }
     }
 
     // MARK: - Loading
@@ -150,6 +151,21 @@ public final class WeekStore {
             blocks.append(removed)
             throw error
         }
+    }
+
+    /// "Abschließen": logs `minutes` on the block's task, marks the block
+    /// finished and handles the rest (see FinishRest). The task is refetched
+    /// (logged time, status); `done` also drops its blocks after today here.
+    public func finish(_ id: String, minutes: Int, rest: FinishRest, restMinutes: Int? = nil) async throws {
+        guard let block = blocks.first(where: { $0.id == id }), let taskID = block.taskId else { return }
+        let result = try await client.finishBlock(id: id, minutes: minutes, rest: rest, restMinutes: restMinutes)
+        if let index = blocks.firstIndex(where: { $0.id == id }) { blocks[index] = result.block }
+        if let created = result.created, dates.contains(created.date) { blocks.append(created) }
+        if rest == .done {
+            let today = Day.string(from: .now)
+            blocks.removeAll { $0.taskId == taskID && $0.date > today && !$0.isFinished }
+        }
+        try? await tasks.refreshDetail(id: taskID)
     }
 
     /// Cuts a block in two at `minute` (absolute minute of the day, inside

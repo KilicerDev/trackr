@@ -42,6 +42,7 @@ import { accessibleProjectIds, assertCan, can } from '$lib/server/permissions';
 import { attachFormFiles, deleteAttachmentsFor } from '$lib/server/attachments';
 import { getPreferences } from '$lib/server/preferences';
 import { createNextForSeries, stopSeriesFrom } from '$lib/server/recurring-tasks';
+import { dropFutureBlocks } from '$lib/server/schedule';
 import { RECURRENCE_ADVANCE_STATUSES } from '$lib/recurrence';
 import { m } from '$lib/paraglide/messages';
 
@@ -500,6 +501,14 @@ export const actions: Actions = {
 		// someone already logged time. Awaited so the refetch shows the entry.
 		if (patch.status === 'done' && priorStatus !== 'done') {
 			await autoLogEstimateOnDone(target.id, { id: me.id, name: me.name }, { origin: url.origin });
+		}
+		// Done or cancelled: its planned time after today is dropped.
+		if (
+			typeof patch.status === 'string' &&
+			patch.status !== priorStatus &&
+			(patch.status === 'done' || patch.status === 'cancelled')
+		) {
+			await dropFutureBlocks(target.id);
 		}
 		// Recurring: the newest task of a series moving to in review / done /
 		// cancelled creates the next one now.

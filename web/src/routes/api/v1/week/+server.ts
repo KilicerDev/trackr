@@ -7,11 +7,9 @@
 import { accessibleProjectIds } from '$lib/server/permissions';
 import { loadTasks } from '$lib/server/tasks';
 import { blockTaskIds, listBlocks, weekOf } from '$lib/server/schedule';
+import { WEEK_CAPACITY } from '$lib/server/schedule-rules';
 import { json, requireUser } from '$lib/server/api/guard';
 import type { RequestHandler } from './$types';
-
-/** Working minutes per weekday the grid fills up against (Mon–Fri 8h). */
-const CAPACITY = { minutesPerDay: 8 * 60, workDays: [1, 2, 3, 4, 5] };
 
 export const GET: RequestHandler = async ({ locals, url }) => {
 	const user = requireUser(locals);
@@ -37,6 +35,6 @@ export const GET: RequestHandler = async ({ locals, url }) => {
 		dates,
 		blocks: blocks.filter((b) => !b.taskId || readable.has(b.taskId)),
 		tasks,
-		capacity: CAPACITY
+		capacity: WEEK_CAPACITY
 	});
 };

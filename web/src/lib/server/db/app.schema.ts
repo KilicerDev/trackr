@@ -704,7 +704,9 @@ export type TaskPlanning = typeof taskPlanning.$inferSelect;
 // the user's own (a meeting, lunch, focus time). Times are wall-clock minutes
 // from midnight on `date`; the app renders them as-is (no timezone math).
 // Task blocks keep task_planning in step (plannedFor = the block's day) so
-// the day-based web week and the planning filters stay right.
+// the day-based web week and the planning filters stay right. A task block
+// can be finished (its session is over, time logged); a task that is done
+// or cancelled drops its blocks after today.
 
 export const SCHEDULE_BLOCK_KINDS = ['task', 'event', 'break', 'focus'] as const;
 export type ScheduleBlockKind = (typeof SCHEDULE_BLOCK_KINDS)[number];
@@ -726,6 +728,9 @@ export const scheduleBlock = pgTable(
 		date: date('date').notNull(),
 		startMinute: integer('start_minute').notNull(),
 		durationMinutes: integer('duration_minutes').notNull(),
+		// Task blocks: when the session was marked done ("Abschließen" — its
+		// time is logged, the block keeps its place as a record). Null = open.
+		finishedAt: timestamp('finished_at'),
 		createdAt: timestamp('created_at').defaultNow().notNull(),
 		updatedAt: timestamp('updated_at')
 			.defaultNow()

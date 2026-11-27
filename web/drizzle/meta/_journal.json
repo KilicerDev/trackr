@@ -449,6 +449,13 @@
       "when": 1795694437754,
       "tag": "0063_schedule_blocks",
       "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1795796228251,
+      "tag": "0064_schedule_block_finished",
+      "breakpoints": true
     }
   ]
 }

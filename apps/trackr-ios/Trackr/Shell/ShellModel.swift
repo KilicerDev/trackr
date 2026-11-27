@@ -133,6 +133,8 @@ final class ShellModel {
     var todoTasks: TodoTasksRequest?
     /// "Wiederholen" for a task.
     var repeatEditor: RepeatRequest?
+    /// "Abschließen" for a task block on the week grid.
+    var finishBlock: FinishBlockRequest?
     var newTicket: NewTicketRequest?
     /// "+ Block" / editing an own block on the week grid.
     var blockEditor: BlockEditorRequest?

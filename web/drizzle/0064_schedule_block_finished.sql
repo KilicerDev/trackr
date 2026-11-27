@@ -1,0 +1,1 @@
+ALTER TABLE "schedule_block" ADD COLUMN "finished_at" timestamp;

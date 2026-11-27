@@ -60,4 +60,17 @@ struct InboxTests {
         #expect(page.items.first?.isUnread == true)
         #expect(page.actors["u2"]?.name == "Nadine Hoff")
     }
+
+    @Test func finishedBlocksDecodeAndEncodeTheChoice() throws {
+        let json = """
+        { "id": "b1", "kind": "task", "taskId": "t1", "title": null, "location": null,
+          "date": "2026-11-26", "startMinute": 540, "durationMinutes": 120,
+          "finishedAt": "2026-11-26T11:02:00.000Z" }
+        """
+        let block = try JSONDecoder().decode(API.ScheduleBlock.self, from: Data(json.utf8))
+        #expect(block.isFinished)
+        let open = try JSONDecoder().decode(API.ScheduleBlock.self, from: Data(json.replacingOccurrences(of: "\"2026-11-26T11:02:00.000Z\"", with: "null").utf8))
+        #expect(!open.isFinished)
+        #expect(String(decoding: try JSONEncoder().encode(FinishRest.pool), as: UTF8.self) == "\"pool\"")
+    }
 }

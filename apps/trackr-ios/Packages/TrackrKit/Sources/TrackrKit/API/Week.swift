@@ -27,13 +27,17 @@ extension API {
         public var date: String
         public var startMinute: Int
         public var durationMinutes: Int
+        /// Task blocks: when the session was finished (time logged); nil = open.
+        public var finishedAt: String?
 
         public var endMinute: Int { startMinute + durationMinutes }
+        public var isFinished: Bool { finishedAt != nil }
 
         public init(
             id: String, kind: ScheduleBlockKind, taskId: String? = nil, title: String? = nil,
-            location: String? = nil, date: String, startMinute: Int, durationMinutes: Int
+            location: String? = nil, date: String, startMinute: Int, durationMinutes: Int, finishedAt: String? = nil
         ) {
+            self.finishedAt = finishedAt
             self.id = id
             self.kind = kind
             self.taskId = taskId
@@ -104,6 +108,16 @@ public struct ScheduleBlockPatch: Encodable, Sendable {
     }
 }
 
+/// What happens with the rest of a task when one of its blocks is finished.
+public enum FinishRest: String, Encodable, Sendable {
+    /// A block for the rest on the next work day.
+    case carry
+    /// The task stays planned without a day ("Nicht eingeplant").
+    case pool
+    /// The task is done (its blocks after today go).
+    case done
+}
+
 // MARK: - Endpoints
 
 extension APIClient {
@@ -122,6 +136,18 @@ extension APIClient {
         struct Response: Decodable { let block: API.ScheduleBlock }
         let response: Response = try await patch("/api/v1/week/blocks/\(id)", body: change)
         return response.block
+    }
+
+    /// Finishes a task block: logs `minutes`, then handles the rest.
+    public func finishBlock(
+        id: String, minutes: Int, rest: FinishRest, restMinutes: Int? = nil
+    ) async throws -> (block: API.ScheduleBlock, created: API.ScheduleBlock?) {
+        struct Body: Encodable { let minutes: Int; let rest: FinishRest; let restMinutes: Int? }
+        struct Response: Decodable { let block: API.ScheduleBlock; let created: API.ScheduleBlock? }
+        let response: Response = try await post(
+            "/api/v1/week/blocks/\(id)/finish", body: Body(minutes: minutes, rest: rest, restMinutes: restMinutes)
+        )
+        return (response.block, response.created)
     }
 
     public func deleteBlock(id: String) async throws {

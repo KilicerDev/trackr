@@ -31,8 +31,9 @@ struct TaskBlockCard: View {
     var body: some View {
         let task = block.taskId.flatMap { workspace.tasks.task(id: $0) }
         let running = task.map { workspace.timer.isRunning($0.id) } ?? false
-        let done = task?.taskStatus.isClosed ?? false
-        let overdue = task?.overdueDays != nil
+        // A finished session reads like done work: muted, with a check.
+        let done = (task?.taskStatus.isClosed ?? false) || block.isFinished
+        let overdue = task?.overdueDays != nil && !block.isFinished
         let compact = duration < 45
 
         HStack(spacing: 0) {
@@ -42,7 +43,14 @@ struct TaskBlockCard: View {
                 .opacity(done ? 0.4 : 1)
             VStack(alignment: .leading, spacing: compact ? 0 : 3) {
                 HStack(spacing: 5) {
-                    StatusGlyph(status: task?.taskStatus ?? .todo)
+                    if block.isFinished {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(Palette.secondary)
+                            .accessibilityLabel("Abgeschlossen")
+                    } else {
+                        StatusGlyph(status: task?.taskStatus ?? .todo)
+                    }
                     Text(task?.key ?? "…")
                         .font(.geist(11.5, .medium))
                         .foregroundStyle(Palette.secondary)

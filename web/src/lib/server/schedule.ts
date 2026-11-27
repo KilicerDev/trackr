@@ -4,7 +4,7 @@
 // block additionally needs read access to the task, and keeps the caller's
 // task_planning row in step so the day-based web week stays right.
 
-import { and, asc, eq, gte, lte } from 'drizzle-orm';
+import { and, asc, eq, gt, gte, isNull, lte } from 'drizzle-orm';
 import { error } from '@sveltejs/kit';
 import { db } from './db';
 import {
@@ -16,7 +16,7 @@ import {
 	type ScheduleBlockKind
 } from './db/app.schema';
 import { can } from './permissions';
-import { validateTiming } from './schedule-rules';
+import { freeSlot, nextWorkday, snapDuration, validateTiming } from './schedule-rules';
 
 export { weekOf } from './schedule-rules';
 
@@ -33,6 +33,8 @@ export type ScheduleBlockDTO = {
 	date: string;
 	startMinute: number;
 	durationMinutes: number;
+	/** Task blocks: when the session was finished (time logged); null = open. */
+	finishedAt: string | null;
 };
 
 export type ScheduleBlockInput = {
@@ -54,7 +56,8 @@ function toDTO(row: ScheduleBlock): ScheduleBlockDTO {
 		location: row.location,
 		date: typeof row.date === 'string' ? row.date.slice(0, 10) : String(row.date),
 		startMinute: row.startMinute,
-		durationMinutes: row.durationMinutes
+		durationMinutes: row.durationMinutes,
+		finishedAt: row.finishedAt?.toISOString() ?? null
 	};
 }
 
@@ -223,4 +226,117 @@ export async function deleteBlock(locals: App.Locals, id: string): Promise<void>
 /** Distinct task ids referenced by these blocks. */
 export function blockTaskIds(blocks: ScheduleBlockDTO[]): string[] {
 	return [...new Set(blocks.flatMap((b) => (b.taskId ? [b.taskId] : [])))];
+}
+
+// ─── Finishing a task block ──────────────────────────────────────────────────
+// "Abschließen" on a task block: the session is over. Its time is logged on
+// the task (on the block's day), the block shrinks to what was worked and
+// stays as a record. What happens with the rest is the user's call:
+//   carry — a block for the rest on the next work day (first free slot)
+//   pool  — the task stays in my plan without a day, to be placed later
+//   done  — the task is done (which drops its blocks after today)
+
+export type FinishRest = 'carry' | 'pool' | 'done';
+
+export type FinishBlockResult = {
+	block: ScheduleBlockDTO;
+	/** The rest's new block (carry). */
+	created: ScheduleBlockDTO | null;
+};
+
+export async function finishBlock(
+	locals: App.Locals,
+	id: string,
+	input: { minutes?: unknown; rest?: unknown; restMinutes?: unknown },
+	opts: { origin: string; via: 'api.v1' }
+): Promise<FinishBlockResult> {
+	const me = locals.user;
+	if (!me) error(401, 'Not authenticated.');
+	const current = await ownBlock(me.id, id);
+	if (current.kind !== 'task' || !current.taskId) error(400, 'Only task blocks can be finished.');
+	if (current.finishedAt) error(409, 'This block is already finished.');
+	const rest = input.rest as FinishRest;
+	if (rest !== 'carry' && rest !== 'pool' && rest !== 'done') {
+		error(400, 'rest must be carry, pool or done.');
+	}
+	const minutes = Math.round(Number(input.minutes ?? 0));
+	if (!Number.isFinite(minutes) || minutes < 0 || minutes > 24 * 60) {
+		error(400, 'minutes must be 0–1440.');
+	}
+	let restMinutes = 0;
+	if (rest === 'carry') {
+		restMinutes = Math.round(Number(input.restMinutes ?? 0));
+		if (!Number.isFinite(restMinutes) || restMinutes <= 0) {
+			error(400, 'restMinutes is required to carry the rest.');
+		}
+	}
+	const taskId = current.taskId;
+	const date = String(current.date).slice(0, 10);
+
+	// Lazy: tasks.ts imports this module (dropping blocks when a task closes).
+	const { applyTaskUpdate, logTaskTime } = await import('./tasks');
+	if (minutes > 0) await logTaskTime(locals, taskId, { minutes, date }, opts);
+
+	// The block becomes what was worked (on the grid's 15-minute steps).
+	const worked = minutes > 0 ? snapDuration(minutes) : current.durationMinutes;
+	const [finished] = await db
+		.update(scheduleBlock)
+		.set({
+			finishedAt: new Date(),
+			durationMinutes: Math.min(worked, 24 * 60 - current.startMinute)
+		})
+		.where(and(eq(scheduleBlock.id, id), eq(scheduleBlock.userId, me.id)))
+		.returning();
+
+	let created: ScheduleBlockDTO | null = null;
+	if (rest === 'carry') {
+		const day = nextWorkday(date);
+		const duration = snapDuration(restMinutes);
+		const taken = await db
+			.select({
+				startMinute: scheduleBlock.startMinute,
+				durationMinutes: scheduleBlock.durationMinutes
+			})
+			.from(scheduleBlock)
+			.where(and(eq(scheduleBlock.userId, me.id), eq(scheduleBlock.date, day)));
+		const start = Math.min(freeSlot(taken, duration), 24 * 60 - duration);
+		created = await createBlock(locals, {
+			kind: 'task',
+			taskId,
+			date: day,
+			startMinute: start,
+			durationMinutes: duration
+		});
+	} else if (rest === 'pool') {
+		// In my plan, no day: the app lists it to be placed again.
+		await db
+			.insert(taskPlanning)
+			.values({ taskId, userId: me.id, plannedFor: null })
+			.onConflictDoUpdate({
+				target: [taskPlanning.taskId, taskPlanning.userId],
+				set: { plannedFor: null, updatedAt: new Date() }
+			});
+	} else {
+		await applyTaskUpdate(locals, taskId, { status: 'done' }, opts);
+	}
+
+	return { block: toDTO(finished), created };
+}
+
+/**
+ * A task that is done or cancelled needs no more time: drop its open blocks
+ * after today, for everyone who planned it. Today's and past blocks stay as
+ * the record of when it was worked on.
+ */
+export async function dropFutureBlocks(taskId: string): Promise<void> {
+	const today = new Date().toISOString().slice(0, 10);
+	await db
+		.delete(scheduleBlock)
+		.where(
+			and(
+				eq(scheduleBlock.taskId, taskId),
+				gt(scheduleBlock.date, today),
+				isNull(scheduleBlock.finishedAt)
+			)
+		);
 }

@@ -28,6 +28,7 @@ import { normalizeTag } from '$lib/utils/label-meta';
 import { m } from '$lib/paraglide/messages';
 import { CLOSED_TASK_STATUSES, isClosedStatus } from '$lib/utils/task';
 import { RECURRENCE_ADVANCE_STATUSES } from '$lib/recurrence';
+import { dropFutureBlocks } from './schedule';
 
 // Drizzle's transaction callback parameter — structurally a subset of `db`.
 export type Tx = Parameters<Parameters<(typeof db)['transaction']>[0]>[0];
@@ -1359,6 +1360,10 @@ export async function applyTaskUpdate(
 	if (statusChanged && patch.status === 'done') {
 		// Before the response so the caller's refetch already sees the entry.
 		await autoLogEstimateOnDone(target.id, actor, opts);
+	}
+	if (statusChanged && isClosedStatus(String(patch.status))) {
+		// Done or cancelled: nobody needs its planned time after today.
+		await dropFutureBlocks(target.id);
 	}
 	if (statusChanged && RECURRENCE_ADVANCE_STATUSES.has(String(patch.status))) {
 		// A recurring series creates its next task as soon as the newest one is
