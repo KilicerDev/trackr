@@ -2163,5 +2163,7 @@
 	"notes_publish_top_level": "Top level",
 	"notes_publish_confirm": "Move to wiki",
 	"notes_toast_published": "Moved to the wiki.",
-	"notes_toast_publish_failed": "Couldn't move the note to the wiki."
+	"notes_toast_publish_failed": "Couldn't move the note to the wiki.",
+	"doc_outline_attachments": "Attachments",
+	"doc_outline_image": "Image"
 }

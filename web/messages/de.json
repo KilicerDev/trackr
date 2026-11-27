@@ -2029,5 +2029,8 @@
 	"notes_publish_top_level": "Oberste Ebene",
 	"notes_publish_confirm": "Übernehmen",
 	"notes_toast_published": "Ins Wiki übernommen.",
-	"notes_toast_publish_failed": "Die Notiz konnte nicht ins Wiki übernommen werden."
+	"notes_toast_publish_failed": "Die Notiz konnte nicht ins Wiki übernommen werden.",
+	"notes_toc_title": "Auf dieser Seite",
+	"doc_outline_attachments": "Anhänge",
+	"doc_outline_image": "Bild"
 }

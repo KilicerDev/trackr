@@ -103,7 +103,7 @@
 	let bulkOpen = $state(false);
 	let bulkTodos = $state<SourceTodo[]>([]);
 
-	// ─── Outline (meeting notes): see DocOutline ─────────────────────────────
+	// ─── Outline (headings + attachments): see DocOutline ───────────────────
 	// Bumped on every editor update (outline rebuild, open to-do check).
 	let tocRev = $state(0);
 
@@ -579,11 +579,9 @@
 		{/if}
 	</div>
 
-	{#if note.kind === 'meeting'}
-		{#key note.id}
-			<DocOutline root={editorWrap} rev={tocRev} />
-		{/key}
-	{/if}
+	{#key note.id}
+		<DocOutline root={editorWrap} rev={tocRev} />
+	{/key}
 </div>
 
 {#if isOwner}
