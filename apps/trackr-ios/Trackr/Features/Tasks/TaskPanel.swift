@@ -36,6 +36,7 @@ struct TaskPanel: View {
                             TaskPanelHeader(task: task, canEdit: canEdit, edit: edit)
                             TimeCard(task: task, canEdit: canEdit, edit: edit)
                             properties(task)
+                            TaskDependencies(task: task, canEdit: canEdit, edit: edit)
                             TaskChecklist(items: task.checklist ?? [], canEdit: canEdit) { items in
                                 edit(TaskPatch(checklist: items)) { $0.checklist = items }
                             }

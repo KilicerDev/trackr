@@ -88,7 +88,12 @@ extension API {
         public var description: String?
         public var checklist: [ChecklistEntry]?
         public let comments: [TaskComment]?
-        public let blocked: Bool?
+        /// Some prerequisite isn't done yet.
+        public var blocked: Bool?
+        /// Prerequisites (same project), by key.
+        public var dependsOn: [TaskLink]?
+        /// Tasks waiting on this one (detail only).
+        public let dependents: [TaskLink]?
         public let loggedMinutes: Int?
         public var checklistDone: Int?
         public var checklistTotal: Int?
@@ -104,7 +109,7 @@ extension API {
             case id = "uuid", key = "id"
             case title, status, priority, type, project, due, estimate, assignees, tags,
                  createdBy, createdAt, updated, description, checklist, comments, blocked,
-                 loggedMinutes, checklistDone, checklistTotal, plannedFor, startDate, timeLogs, sourceTicket
+                 dependsOn, dependents, loggedMinutes, checklistDone, checklistTotal, plannedFor, startDate, timeLogs, sourceTicket
         }
 
         // Typed views; unknown server values fall back instead of failing
@@ -157,6 +162,29 @@ public enum FieldChange<Value: Encodable & Sendable>: Encodable, Sendable {
     }
 }
 
+extension API {
+    /// Another task this one depends on (or that depends on it).
+    public struct TaskLink: Codable, Sendable, Hashable, Identifiable {
+        /// UUID.
+        public let id: String
+        /// Human key, e.g. "WEB-12".
+        public let key: String
+        public let title: String
+        public let status: String
+
+        enum CodingKeys: String, CodingKey { case id = "uuid", key = "id", title, status }
+
+        public init(id: String, key: String, title: String, status: String) {
+            self.id = id
+            self.key = key
+            self.title = title
+            self.status = status
+        }
+
+        public var taskStatus: TaskStatus { TaskStatus(rawValue: status) ?? .todo }
+    }
+}
+
 /// PATCH body — only set fields are sent.
 public struct TaskPatch: Encodable, Sendable {
     public var status: TaskStatus.RawValue?
@@ -173,14 +201,17 @@ public struct TaskPatch: Encodable, Sendable {
     public var assigneeIds: [String]?
     /// Plans the task into the caller's week (day), or takes it out.
     public var plannedFor: FieldChange<String>?
+    /// The full prerequisite set (task UUIDs, same project); [] clears.
+    public var dependsOnIds: [String]?
 
     public init(
         status: TaskStatus? = nil, priority: TaskPriority? = nil, type: TaskType? = nil,
         title: String? = nil, description: String? = nil,
         due: FieldChange<String>? = nil, estimate: FieldChange<Int>? = nil,
         tags: [String]? = nil, checklist: [API.ChecklistEntry]? = nil, assigneeIds: [String]? = nil,
-        plannedFor: FieldChange<String>? = nil
+        plannedFor: FieldChange<String>? = nil, dependsOnIds: [String]? = nil
     ) {
+        self.dependsOnIds = dependsOnIds
         self.status = status?.rawValue
         self.priority = priority?.rawValue
         self.type = type?.rawValue

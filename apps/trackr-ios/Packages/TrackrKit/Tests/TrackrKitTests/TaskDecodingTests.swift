@@ -97,4 +97,25 @@ struct DisplayDirectoryTests {
         #expect(detail.displayUser("u2")?.name == "Ben")
         #expect(detail.displayUser("u3") == nil)
     }
+
+    @Test func decodesDependenciesAndEncodesTheFullSet() throws {
+        let json = """
+        {
+          "id": "WEB-3", "uuid": "t3", "title": "Ship", "status": "todo", "priority": "none", "project": "WEB",
+          "blocked": true,
+          "dependsOn": [{ "uuid": "t1", "id": "WEB-1", "title": "Design", "status": "in_progress" }],
+          "dependents": [{ "uuid": "t9", "id": "WEB-9", "title": "Launch", "status": "todo" }]
+        }
+        """
+        let task = try JSONDecoder().decode(API.Task.self, from: Data(json.utf8))
+        #expect(task.blocked == true)
+        #expect(task.dependsOn?.first?.id == "t1")
+        #expect(task.dependsOn?.first?.key == "WEB-1")
+        #expect(task.dependsOn?.first?.taskStatus == .inProgress)
+        #expect(task.dependents?.map(\.key) == ["WEB-9"])
+
+        let body = try JSONSerialization.jsonObject(with: JSONEncoder().encode(TaskPatch(dependsOnIds: []))) as? [String: Any]
+        #expect((body?["dependsOnIds"] as? [String]) == [])
+        #expect(body?.count == 1)
+    }
 }
