@@ -92,6 +92,8 @@ In Listenzeilen ist `id` die lesbare Referenz und `uuid` die Datenbank-ID; verwe
 | Methode      | Pfad                     | Beschreibung                                                                                      |
 | ------------ | ------------------------ | ------------------------------------------------------------------------------------------------- |
 | `GET`        | `/projects`              | Sichtbare Projekte.                                                                               |
+| `POST`       | `/projects`              | Projekt anlegen; `templateId` übernimmt die Starter-Aufgaben einer veröffentlichten Vorlage.      |
+| `GET`        | `/projects/templates`    | Veröffentlichte Projektvorlagen (werden im Web angelegt).                                         |
 | `GET`        | `/projects/:id`          | Projektzusammenfassung.                                                                           |
 | `GET` `POST` | `/projects/:id/activity` | Verlauf als Klartext, geblättert per `offset`; `POST { body }` fügt einen Projektkommentar hinzu. |
 

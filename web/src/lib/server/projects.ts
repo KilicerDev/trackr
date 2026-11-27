@@ -19,6 +19,7 @@ import { loadProjectActivity, type ActivityItem } from './activity/feed';
 import { logActivityFF } from './activity';
 import { recordAudit } from './audit';
 import { emitWebhookEvent, projectSnapshot } from './webhooks';
+import { applyTemplate } from './project-templates';
 import { m } from '$lib/paraglide/messages';
 import { normalizeTag } from '$lib/utils/label-meta';
 
@@ -222,13 +223,17 @@ export type CreateProjectInput = {
 	tags?: string[];
 	leadId?: string | null;
 	memberIds?: string[];
+	/** A published project template whose starter tasks seed the project. */
+	templateId?: string | null;
 };
 
 /**
- * Create a project (`project.create`). Mirrors the web create action minus
- * template seeding: key normalised + unique (409), org validated (400), the
- * creator (and lead) always become members, lead gets `project.manager`.
- * Audit `project.create` + `project.created` webhook.
+ * Create a project (`project.create`). Mirrors the web create action: key
+ * normalised + unique (409), org validated (400), the creator (and lead)
+ * always become members, lead gets `project.manager`. A `templateId` seeds
+ * its starter tasks in the same transaction; a template that isn't (or no
+ * longer) published is a 400 and leaves no project behind. Audit
+ * `project.create` + `project.created` webhook.
  */
 export async function createProject(
 	locals: App.Locals,
@@ -282,31 +287,50 @@ export async function createProject(
 	const validIds = new Set(validUsers.map((u) => u.id));
 	if (leadId && !validIds.has(leadId)) error(400, m.projects_user_not_found());
 
+	const templateId = input.templateId?.trim() || null;
 	const id = crypto.randomUUID();
-	await db.transaction(async (tx) => {
-		await tx.insert(project).values({
-			id,
-			key,
-			name,
-			description,
-			color,
-			icon,
-			status,
-			tags,
-			leadId,
-			orgId,
-			createdBy: me.id
-		});
-		await tx.insert(projectMember).values(
-			wanted
-				.filter((userId) => validIds.has(userId))
-				.map((userId) => ({
+	// Holder object: TS can't see assignments made inside the transaction
+	// callback, so a plain `let` would narrow to `null` afterwards.
+	const seed: { result: { name: string; created: number } | null } = { result: null };
+	class TemplateUnavailable extends Error {}
+	try {
+		await db.transaction(async (tx) => {
+			await tx.insert(project).values({
+				id,
+				key,
+				name,
+				description,
+				color,
+				icon,
+				status,
+				tags,
+				leadId,
+				orgId,
+				createdBy: me.id
+			});
+			await tx.insert(projectMember).values(
+				wanted
+					.filter((userId) => validIds.has(userId))
+					.map((userId) => ({
+						projectId: id,
+						userId,
+						role: userId === leadId ? 'project.manager' : 'project.member'
+					}))
+			);
+			if (templateId) {
+				seed.result = await applyTemplate(tx, {
+					templateId,
 					projectId: id,
-					userId,
-					role: userId === leadId ? 'project.manager' : 'project.member'
-				}))
-		);
-	});
+					projectKey: key,
+					createdBy: me.id
+				});
+				if (!seed.result) throw new TemplateUnavailable();
+			}
+		});
+	} catch (e) {
+		if (e instanceof TemplateUnavailable) error(400, m.projects_template_invalid());
+		throw e;
+	}
 
 	void recordAudit({
 		type: 'project.create',
@@ -315,7 +339,13 @@ export async function createProject(
 		targetId: id,
 		targetLabel: name,
 		orgId,
-		meta: { key, ...(opts.via ? { via: opts.via } : {}) }
+		meta: {
+			key,
+			...(seed.result
+				? { templateId, templateName: seed.result.name, templateTasks: seed.result.created }
+				: {}),
+			...(opts.via ? { via: opts.via } : {})
+		}
 	});
 	emitWebhookEvent({
 		type: 'project.created',

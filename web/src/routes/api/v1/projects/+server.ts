@@ -2,9 +2,11 @@
 // /projects page (internal team sees everything, others their memberships),
 // trimmed to display fields.
 //   GET   the list
-//   POST  { name, key, description?, color?, status?, orgId?, leadId?, memberIds?, tags? }
+//   POST  { name, key, description?, color?, status?, orgId?, leadId?, memberIds?, tags?,
+//           templateId? }
 //         → 201 { id, key } — createProject (project.create): key normalised
-//         and unique (409), the creator becomes a member, audited, webhook.
+//         and unique (409), the creator becomes a member, a published template
+//         (GET ./templates) seeds its starter tasks, audited, webhook.
 import { desc, eq, inArray } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { project, projectMember } from '$lib/server/db/app.schema';
@@ -86,6 +88,7 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 		leadId?: unknown;
 		memberIds?: unknown;
 		tags?: unknown;
+		templateId?: unknown;
 	}>(request);
 	const text = (v: unknown) => (typeof v === 'string' ? v : undefined);
 	const list = (v: unknown) =>
@@ -101,7 +104,8 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 			orgId: text(body.orgId) ?? null,
 			leadId: text(body.leadId) ?? null,
 			memberIds: list(body.memberIds),
-			tags: list(body.tags)
+			tags: list(body.tags),
+			templateId: text(body.templateId) ?? null
 		},
 		{ origin: request.headers.get('origin'), via: 'api.v1' }
 	);

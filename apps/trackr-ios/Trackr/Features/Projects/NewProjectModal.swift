@@ -1,6 +1,7 @@
 //
 //  "Neues Projekt": name (the key follows it until you edit the key),
-//  description, color, status and the client organisation. Built like the
+//  description, color, status, the client organisation and a template
+//  (authored on the web) whose starter tasks seed the project. Built like the
 //  other cards; the server checks `project.create` and that the key is free.
 //
 
@@ -20,6 +21,7 @@ struct NewProjectModal: View {
     @State private var color = Self.palette[6]
     @State private var status: ProjectStatus = .active
     @State private var orgID: String?
+    @State private var templateID: String?
     @State private var menu: Menu?
     @State private var isSaving = false
     /// Cancelled or created: nothing to keep on the way out.
@@ -27,7 +29,7 @@ struct NewProjectModal: View {
     @State private var isRestored = false
     @FocusState private var field: Field?
 
-    private enum Menu { case status, org }
+    private enum Menu { case status, org, template }
     private enum Field { case name, key, description }
 
     private static let draftKey = "project"
@@ -37,6 +39,7 @@ struct NewProjectModal: View {
         var keyEdited: Bool
         var status: ProjectStatus
         var orgID: String?
+        var templateID: String?
     }
 
     /// The web's palette for projects.
@@ -49,6 +52,8 @@ struct NewProjectModal: View {
     }
 
     private var org: API.Me.Org? { orgs.first { $0.id == orgID } }
+    private var templates: [API.ProjectTemplate] { workspace.projects.templates }
+    private var template: API.ProjectTemplate? { templates.first { $0.id == templateID } }
     private var trimmedName: String { name.trimmingCharacters(in: .whitespaces) }
     private var canSave: Bool { !trimmedName.isEmpty && !key.isEmpty }
 
@@ -144,6 +149,34 @@ struct NewProjectModal: View {
                             animate { orgID = picked?.id }
                         }
                     }
+
+                    Button { menu = .template } label: {
+                        FieldChip(title: template?.name ?? "Vorlage", isSet: template != nil) {
+                            if let template {
+                                RoundedRectangle(cornerRadius: 3).fill(Color(css: template.color)).frame(width: 10, height: 10)
+                            } else {
+                                Image(systemName: "square.stack.3d.up")
+                                    .font(.system(size: 12, weight: .medium)).foregroundStyle(Palette.secondary)
+                            }
+                        }
+                    }
+                    .buttonStyle(.press)
+                    .popup(isPresented: binding(.template), width: 320) {
+                        SearchPicker(
+                            items: templates,
+                            noneTitle: "Ohne Vorlage",
+                            isSelected: { $0?.id == templateID },
+                            title: { "\($0.name) · \(Format.count($0.taskCount, "Aufgabe", "Aufgaben"))" },
+                            searchText: { $0.description ?? "" },
+                            placeholder: "Vorlage suchen",
+                            emptyText: "Keine Vorlagen – Vorlagen legst du im Web an"
+                        ) { t in
+                            RoundedRectangle(cornerRadius: 3).fill(Color(css: t.color)).frame(width: 10, height: 10).frame(width: 18)
+                        } pick: { picked in
+                            menu = nil
+                            animate { templateID = picked?.id }
+                        }
+                    }
                 }
             }
             .padding(.horizontal, isWide ? 24 : 20)
@@ -177,6 +210,7 @@ struct NewProjectModal: View {
                 color = draft.color
                 status = draft.status
                 orgID = draft.orgID
+                templateID = draft.templateID
                 isRestored = true
             }
             Task {
@@ -185,6 +219,7 @@ struct NewProjectModal: View {
             }
         }
         .onDisappear(perform: keepDraft)
+        .task { await workspace.projects.loadTemplates() }
     }
 
     /// Wraps on narrow phones instead of pushing the card wider than the screen.
@@ -215,7 +250,8 @@ struct NewProjectModal: View {
         let typed = !trimmedName.isEmpty || !description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         guard !isFinished, typed else { return }
         shell.drafts.stash(Draft(name: name, key: key, description: description, color: color,
-                                 keyEdited: keyEdited, status: status, orgID: orgID), for: Self.draftKey)
+                                 keyEdited: keyEdited, status: status, orgID: orgID,
+                                 templateID: templateID), for: Self.draftKey)
     }
 
     private func clearDraft() {
@@ -227,6 +263,7 @@ struct NewProjectModal: View {
             color = Self.palette[6]
             status = .active
             orgID = nil
+            templateID = nil
             isRestored = false
         }
         field = .name
@@ -252,7 +289,7 @@ struct NewProjectModal: View {
         let description = description.trimmingCharacters(in: .whitespacesAndNewlines)
         let request = API.NewProject(
             name: trimmedName, key: key, description: description.isEmpty ? nil : description,
-            color: color, status: status, orgId: orgID
+            color: color, status: status, orgId: orgID, templateId: templateID
         )
         Task {
             defer { isSaving = false }
@@ -264,7 +301,8 @@ struct NewProjectModal: View {
                     shell.section = .projects
                     shell.openProjectID = project.id
                 }
-                overlays.toast("Projekt \(project.key) angelegt", tone: .success)
+                let seeded = template.map { " mit \(Format.count($0.taskCount, "Aufgabe", "Aufgaben"))" } ?? ""
+                overlays.toast("Projekt \(project.key) angelegt\(seeded)", tone: .success)
             } catch {
                 overlays.error(error)
             }

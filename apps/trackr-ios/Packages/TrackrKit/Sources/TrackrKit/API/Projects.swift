@@ -38,17 +38,33 @@ extension API {
         public var color: String?
         public var status: String?
         public var orgId: String?
+        /// A published template whose starter tasks seed the project.
+        public var templateId: String?
 
         public init(name: String, key: String, description: String? = nil, color: String? = nil,
-                    status: ProjectStatus? = nil, orgId: String? = nil) {
+                    status: ProjectStatus? = nil, orgId: String? = nil, templateId: String? = nil) {
             self.name = name
             self.key = key
             self.description = description
             self.color = color
             self.status = status?.rawValue
             self.orgId = orgId
+            self.templateId = templateId
         }
     }
+
+    /// A published project template (authored on the web, admin area).
+    public struct ProjectTemplate: Codable, Sendable, Hashable, Identifiable {
+        public let id: String
+        public let name: String
+        public let description: String?
+        /// `#rrggbb`.
+        public let color: String?
+        public let icon: String?
+        public let taskCount: Int
+    }
+
+    struct ProjectTemplateList: Codable, Sendable { let templates: [ProjectTemplate] }
 
     public struct CreatedProject: Codable, Sendable, Hashable {
         public let id: String
@@ -67,6 +83,12 @@ extension APIClient {
 
     public func createProject(_ project: API.NewProject) async throws -> API.CreatedProject {
         try await post("/api/v1/projects", body: project)
+    }
+
+    /// Published templates for "Neues Projekt".
+    public func projectTemplates() async throws -> [API.ProjectTemplate] {
+        let list: API.ProjectTemplateList = try await get("/api/v1/projects/templates")
+        return list.templates
     }
 
     /// One project in the list's shape.

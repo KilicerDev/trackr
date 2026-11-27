@@ -92,6 +92,8 @@ In list rows `id` is the human-readable reference and `uuid` the database id; us
 | Method       | Path                     | Description                                                                              |
 | ------------ | ------------------------ | ---------------------------------------------------------------------------------------- |
 | `GET`        | `/projects`              | Projects you can see.                                                                    |
+| `POST`       | `/projects`              | Create a project; `templateId` seeds a published template's starter tasks.               |
+| `GET`        | `/projects/templates`    | Published project templates (authored on the web).                                       |
 | `GET`        | `/projects/:id`          | Project summary.                                                                         |
 | `GET` `POST` | `/projects/:id/activity` | History feed as plain text, paged with `offset`; `POST { body }` adds a project comment. |
 

@@ -24,6 +24,13 @@ public final class ProjectStore {
         Dictionary(projects.map { ($0.key, $0.name) }, uniquingKeysWith: { first, _ in first })
     }
 
+    /// Published project templates; loaded when "Neues Projekt" opens.
+    public private(set) var templates: [API.ProjectTemplate] = []
+
+    public func loadTemplates() async {
+        if let fresh = try? await client.projectTemplates() { templates = fresh }
+    }
+
     /// Create it, then fetch just that one into the list (not the whole list).
     @discardableResult
     public func create(_ project: API.NewProject) async throws -> API.Project {
