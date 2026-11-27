@@ -201,6 +201,30 @@ struct EditorCommandTests {
         ])))
         #expect(EditorCommands.ordinals(EditorText.paragraphs(of: text)) == [0: 3, 2: 4])
     }
+
+    @Test func openTodosBecomeLinkedTicked() async throws {
+        let h = try Harness(doc(
+            p("Agenda"),
+            list("taskList", [[p("Angebot schicken")], [p("schon erledigt")], [p("")], [p("Termin klären")]],
+                 checked: [false, true, false, false])
+        ))
+        let todos = EditorCommands.openTodos(h.text)
+        #expect(todos.map(\.text) == ["Angebot schicken", "Termin klären"])
+
+        let link = EditorCommands.TodoLink(itemID: todos[1].itemID, label: "WEB-12", href: "/tasks?task=WEB-12")
+        #expect(EditorCommands.completeTodo(h.text, link))
+        #expect(h.summary == ["Agenda", "[ ] Angebot schicken", "[x] schon erledigt", "[ ] ", "[x] Termin klären  ·  WEB-12"])
+        #expect(EditorCommands.openTodos(h.text).map(\.text) == ["Angebot schicken"])
+
+        // The key is a link to the task, and the tree stays valid.
+        let range = (h.text.string as NSString).range(of: "WEB-12")
+        let marks = h.text.attribute(.trackrMarks, at: range.location, effectiveRange: nil) as? MarksAttribute
+        #expect(marks?.link == "/tasks?task=WEB-12")
+        _ = try await h.valid()
+
+        // A to-do edited away meanwhile is skipped.
+        #expect(!EditorCommands.completeTodo(h.text, .init(itemID: "gone", label: "X-1", href: "/")))
+    }
 }
 
 struct EditorRebaseTests {

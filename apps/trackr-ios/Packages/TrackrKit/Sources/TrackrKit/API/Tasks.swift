@@ -211,13 +211,16 @@ public struct NewTask: Encodable, Sendable {
     public var estimate: Int?
     public var tags: [String]?
     public var assigneeIds: [String]?
+    /// The note (meeting) the task comes from.
+    public var sourceNoteId: String?
 
     public init(
         title: String, projectKey: String, description: String? = nil,
         status: TaskStatus? = nil, priority: TaskPriority? = nil, type: TaskType? = nil,
         due: String? = nil, plannedFor: String? = nil, estimate: Int? = nil,
-        tags: [String]? = nil, assigneeIds: [String]? = nil
+        tags: [String]? = nil, assigneeIds: [String]? = nil, sourceNoteId: String? = nil
     ) {
+        self.sourceNoteId = sourceNoteId
         self.title = title
         self.projectKey = projectKey
         self.description = description

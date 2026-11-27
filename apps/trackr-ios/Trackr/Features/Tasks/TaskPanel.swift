@@ -14,6 +14,7 @@ struct TaskPanel: View {
 
     @Environment(Workspace.self) private var workspace
     @Environment(OverlayCenter.self) private var overlays
+    @Environment(ShellModel.self) private var shell
 
     private var store: TaskStore { workspace.tasks }
     /// Permissions + full author directory; the task itself comes from the
@@ -46,17 +47,16 @@ struct TaskPanel: View {
                                     upload: { try await store.attach($0, to: taskID) },
                                     delete: { try await store.deleteAttachment($0.id, from: taskID) }
                                 ) {
-                                    // Placeholder until notes have a place in the app:
-                                    // the API can't create meeting notes yet and there's
-                                    // no note editor here.
+                                    // A meeting about this task, linked to it.
                                     Button {
-                                        overlays.toast("Meeting-Notizen kommen bald in die App")
+                                        let projectID = workspace.projects.project(key: task.project)?.id
+                                        animate(Motion.panel) {
+                                            shell.newMeeting = NewMeetingRequest(projectID: projectID, taskID: task.id)
+                                        }
                                     } label: {
                                         PanelActionLabel(icon: "doc.text", title: "Meeting-Notiz")
-                                            .opacity(0.45)
                                     }
                                     .buttonStyle(.pressSoft)
-                                    .accessibilityLabel("Meeting-Notiz, noch nicht verfügbar")
                                 }
                                 // Sits close under the checklist, like one block.
                                 .padding(.top, -12)

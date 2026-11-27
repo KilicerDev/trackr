@@ -112,7 +112,7 @@ struct DocumentScreen: View {
             }
             IconButton(systemImage: "ellipsis", size: 38, isActive: menu, label: "Mehr") { menu.toggle() }
                 .popup(isPresented: $menu, edge: .trailing, width: 290) {
-                    DocumentMenu(ref: ref, doc: doc, isMineQuickNote: isMineQuickNote, canDelete: canDelete) {
+                    DocumentMenu(ref: ref, doc: doc, editor: editor, isMineQuickNote: isMineQuickNote, canDelete: canDelete) {
                         menu = false
                     }
                 }
@@ -389,6 +389,7 @@ private struct LiveBadge: View {
 private struct DocumentMenu: View {
     let ref: DocumentRef
     let doc: OpenDocument
+    let editor: EditorState
     let isMineQuickNote: Bool
     let canDelete: Bool
     let dismiss: () -> Void
@@ -400,6 +401,11 @@ private struct DocumentMenu: View {
     @State private var busy = false
 
     private enum Stage { case main, move, confirmDelete }
+
+    /// The meeting's project, preset for tasks made from it.
+    private var noteProjectKey: String? {
+        doc.note?.projectId.flatMap { id in workspace.projects.projects.first { $0.id == id }?.key }
+    }
 
     private var store: WissenStore { workspace.wissen }
 
@@ -421,6 +427,26 @@ private struct DocumentMenu: View {
             UIPasteboard.general.url = WissenFacts.webURL(ref, host: workspace.host)
             overlays.toast("Link kopiert", tone: .success)
             dismiss()
+        }
+        if case .note(let noteID) = ref, doc.canEdit {
+            PopupRow(title: "Aufgabe erstellen…") { icon("checklist") } action: {
+                animate(Motion.panel) { shell.newTask = NewTaskRequest(projectKey: noteProjectKey, sourceNoteID: noteID) }
+                dismiss()
+            }
+            PopupRow(title: "Offene To-dos als Aufgaben…") { icon("checklist.checked") } action: {
+                let todos = editor.openTodos()
+                dismiss()
+                guard !todos.isEmpty else {
+                    overlays.toast("Keine offenen To-dos im Dokument")
+                    return
+                }
+                let editor = editor
+                animate(Motion.panel) {
+                    shell.todoTasks = TodoTasksRequest(noteID: noteID, projectKey: noteProjectKey, todos: todos) {
+                        editor.completeTodos($0)
+                    }
+                }
+            }
         }
         if isMineQuickNote {
             PopupRow(title: "Ins Wiki übernehmen…") { icon("books.vertical") } action: {

@@ -3,13 +3,14 @@
 // (boards, bulk edits) stays on the desktop.
 //   GET  ?scope=mine|all — `mine` (default) = tasks I'm assigned to or created.
 //   POST { title, projectKey, description?, status?, priority?, type?, due?, dependsOnIds?,
-//          estimate?, tags?, assigneeIds?, plannedFor? } — full create, same
-//          field semantics as the web create action. Send multipart/form-data
+//          estimate?, tags?, assigneeIds?, plannedFor?, sourceNoteId? } — full create,
+//          same field semantics as the web create action (`sourceNoteId`: the
+//          meeting note it came from; unknown ids are dropped). Send multipart/form-data
 //          with the object in a `payload` field plus `attachments` file parts
 //          to attach files on create (listed in the `task.created` webhook).
 import { eq } from 'drizzle-orm';
 import { db } from '$lib/server/db';
-import { project } from '$lib/server/db/app.schema';
+import { note, project } from '$lib/server/db/app.schema';
 import { accessibleProjectIds, assertCan } from '$lib/server/permissions';
 import {
 	ALLOWED_TASK_PRIORITY,
@@ -70,6 +71,7 @@ export const POST: RequestHandler = async ({ locals, request, url }) => {
 		assigneeIds?: string[];
 		dependsOnIds?: string[];
 		plannedFor?: string | null;
+		sourceNoteId?: string | null;
 	}>(request);
 	const title = body.title?.trim();
 	const projectKey = body.projectKey?.trim().toUpperCase();
@@ -134,6 +136,14 @@ export const POST: RequestHandler = async ({ locals, request, url }) => {
 		}
 	}
 
+	// Created from a note (meeting action items): link it so the task's
+	// meetings list it. Unknown ids are dropped, like the web action.
+	const sourceNoteIdRaw = typeof body.sourceNoteId === 'string' ? body.sourceNoteId.trim() : '';
+	const sourceNoteId = sourceNoteIdRaw
+		? ((await db.select({ id: note.id }).from(note).where(eq(note.id, sourceNoteIdRaw)).limit(1))[0]
+				?.id ?? null)
+		: null;
+
 	const created = await createTask({
 		projectId: proj.id,
 		projectKey: proj.key,
@@ -150,7 +160,8 @@ export const POST: RequestHandler = async ({ locals, request, url }) => {
 		plannedForUserId: user.id,
 		plannedFor,
 		channel: 'api',
-		dependsOnIds
+		dependsOnIds,
+		sourceNoteId
 	});
 	logActivityFF({
 		projectId: proj.id,

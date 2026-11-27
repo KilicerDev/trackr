@@ -40,7 +40,8 @@ struct NewTaskModal: View {
     private enum Field { case title, description }
     private enum Menu { case project, status, priority, people, due, estimate, tags }
 
-    private static let draftKey = "task"
+    /// Per source, so a draft started from one meeting never shows up for another.
+    private var draftKey: String { "task|\(request.sourceNoteID ?? "")" }
 
     private struct Draft {
         var title, description: String
@@ -314,7 +315,7 @@ struct NewTaskModal: View {
 
     private func setUp() {
         resetFields()
-        if let draft = shell.drafts.take(Draft.self, for: Self.draftKey) {
+        if let draft = shell.drafts.take(Draft.self, for: draftKey) {
             restore(draft)
             isRestored = true
         }
@@ -326,7 +327,7 @@ struct NewTaskModal: View {
 
     /// The fresh form for this opening (the request's presets applied).
     private func resetFields() {
-        title = ""
+        title = request.title ?? ""
         description = ""
         status = request.status ?? .todo
         priority = .medium
@@ -355,7 +356,7 @@ struct NewTaskModal: View {
 
     /// Anything worth keeping beyond the presets?
     private var hasInput: Bool {
-        !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        title.trimmingCharacters(in: .whitespacesAndNewlines) != (request.title ?? "")
             || !description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             || due != nil || estimate != nil || !tags.isEmpty || !files.isEmpty
     }
@@ -364,7 +365,7 @@ struct NewTaskModal: View {
         guard !isFinished, hasInput else { return }
         shell.drafts.stash(Draft(title: title, description: description, projectKey: projectKey, status: status,
                                  priority: priority, assignees: assignees, due: due, estimate: estimate,
-                                 tags: tags, files: files), for: Self.draftKey)
+                                 tags: tags, files: files), for: draftKey)
     }
 
     private func clearDraft() {
@@ -406,7 +407,8 @@ struct NewTaskModal: View {
             status: status, priority: priority,
             due: due, estimate: estimate,
             tags: tags.isEmpty ? nil : tags,
-            assigneeIds: assignees.isEmpty ? nil : assignees
+            assigneeIds: assignees.isEmpty ? nil : assignees,
+            sourceNoteId: request.sourceNoteID
         )
         Task {
             defer { isCreating = false }

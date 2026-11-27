@@ -53,6 +53,21 @@ struct NewTaskRequest: Identifiable, Equatable {
     let id = UUID()
     var projectKey: String?
     var status: TaskStatus?
+    var title: String?
+    /// The note (meeting) it comes from; the task lists that meeting.
+    var sourceNoteID: String?
+}
+
+/// "Offene To-dos als Aufgaben" for a note: the to-dos found, and what ticks
+/// and links them in the open editor once the tasks exist.
+struct TodoTasksRequest: Identifiable, Equatable {
+    let id = UUID()
+    let noteID: String
+    var projectKey: String?
+    let todos: [EditorCommands.Todo]
+    let complete: @MainActor ([EditorCommands.TodoLink]) -> Void
+
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
 }
 
 /// What a "new ticket" modal starts with (a column's organization,
@@ -115,6 +130,7 @@ final class ShellModel {
     /// The ticket in the detail panel (Tickets section).
     var selectedTicketID: String?
     var newTask: NewTaskRequest?
+    var todoTasks: TodoTasksRequest?
     var newTicket: NewTicketRequest?
     /// "+ Block" / editing an own block on the week grid.
     var blockEditor: BlockEditorRequest?

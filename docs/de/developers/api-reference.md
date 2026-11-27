@@ -63,15 +63,15 @@ In Listenzeilen ist `id` die lesbare Referenz und `uuid` die Datenbank-ID; verwe
 
 ## Aufgaben
 
-| Methode  | Pfad                     | Beschreibung                                                                                                                                                                                |
-| -------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET`    | `/tasks?scope=mine\|all` | Aufgaben als `{ tasks, users }` auflisten. Standard-Scope `mine`.                                                                                                                           |
-| `POST`   | `/tasks`                 | Anlegen. Body: `title`, `projectKey`, `description`, `status`, `priority`, `type`, `due`, `estimate`, `tags`, `assigneeIds`, `dependsOnIds`, `plannedFor`. Liefert `201 { id, displayId }`. |
-| `GET`    | `/tasks/:id`             | `{ task, attachments, authors, assignableUsers, canEdit, canComment }`.                                                                                                                     |
-| `PATCH`  | `/tasks/:id`             | Beliebiges editierbares Feld ändern, auch `checklist` und `dependsOnIds`.                                                                                                                   |
-| `DELETE` | `/tasks/:id`             | Löschen (braucht `project.tasks.delete.any`).                                                                                                                                               |
-| `POST`   | `/tasks/:id/comments`    | Kommentar hinzufügen: `{ body }`.                                                                                                                                                           |
-| `POST`   | `/tasks/:id/time`        | Zeit buchen: `{ minutes, date, note }`.                                                                                                                                                     |
+| Methode  | Pfad                     | Beschreibung                                                                                                                                                                                                |
+| -------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`    | `/tasks?scope=mine\|all` | Aufgaben als `{ tasks, users }` auflisten. Standard-Scope `mine`.                                                                                                                                           |
+| `POST`   | `/tasks`                 | Anlegen. Body: `title`, `projectKey`, `description`, `status`, `priority`, `type`, `due`, `estimate`, `tags`, `assigneeIds`, `dependsOnIds`, `plannedFor`, `sourceNoteId`. Liefert `201 { id, displayId }`. |
+| `GET`    | `/tasks/:id`             | `{ task, attachments, authors, assignableUsers, canEdit, canComment }`.                                                                                                                                     |
+| `PATCH`  | `/tasks/:id`             | Beliebiges editierbares Feld ändern, auch `checklist` und `dependsOnIds`.                                                                                                                                   |
+| `DELETE` | `/tasks/:id`             | Löschen (braucht `project.tasks.delete.any`).                                                                                                                                                               |
+| `POST`   | `/tasks/:id/comments`    | Kommentar hinzufügen: `{ body }`.                                                                                                                                                                           |
+| `POST`   | `/tasks/:id/time`        | Zeit buchen: `{ minutes, date, note }`.                                                                                                                                                                     |
 
 ## Tickets
 

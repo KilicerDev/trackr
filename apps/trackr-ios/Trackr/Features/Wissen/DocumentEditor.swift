@@ -83,6 +83,12 @@ final class EditorState {
     @ObservationIgnored weak var controller: EditorController?
 
     func run(_ action: EditorAction) { controller?.perform(action) }
+
+    /// Unticked to-dos in the document (see EditorTodos).
+    func openTodos() -> [EditorCommands.Todo] { controller?.openTodos() ?? [] }
+
+    /// Ticks each to-do and links it to the task it became.
+    func completeTodos(_ links: [EditorCommands.TodoLink]) { controller?.completeTodos(links) }
 }
 
 enum EditorAction: Equatable {
@@ -437,6 +443,26 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
         }
         Task { await doc.endUndoStep() }
         textView.selectedRange = range
+        changed()
+    }
+
+    // MARK: To-dos → tasks
+
+    func openTodos() -> [EditorCommands.Todo] {
+        guard textView != nil else { return [] }
+        return EditorCommands.openTodos(textView.textStorage)
+    }
+
+    func completeTodos(_ links: [EditorCommands.TodoLink]) {
+        guard textView != nil, !links.isEmpty else { return }
+        let storage = textView.textStorage
+        let selection = textView.selectedRange
+        var changedAny = false
+        for link in links where EditorCommands.completeTodo(storage, link) { changedAny = true }
+        guard changedAny else { return }
+        Task { await doc.endUndoStep() }
+        let location = min(selection.location, storage.length)
+        textView.selectedRange = NSRange(location: location, length: 0)
         changed()
     }
 
@@ -881,6 +907,7 @@ struct EditorToolbar: View {
             }
             .buttonStyle(.press)
             .accessibilityLabel("Tastatur ausblenden")
+            #endif
         }
         .padding(.leading, 4)
         .padding(.trailing, 8)

@@ -181,6 +181,11 @@ struct AppShell: View {
                 NewTaskModal(request: request)
             }
         }
+        ModalLayer(isPresented: shell.todoTasks != nil, dismiss: { shell.todoTasks = nil }) {
+            if let request = shell.todoTasks {
+                TodoTasksModal(request: request)
+            }
+        }
         ModalLayer(isPresented: shell.newTicket != nil, dismiss: { shell.newTicket = nil }) {
             if let request = shell.newTicket {
                 NewTicketModal(request: request)
