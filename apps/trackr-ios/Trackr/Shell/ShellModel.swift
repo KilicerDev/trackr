@@ -133,6 +133,8 @@ final class ShellModel {
     var lightbox: API.Attachment?
     /// A downloaded file in Quick Look.
     var quickLook: URL?
+    /// Create forms closed by accident (see DraftShelf).
+    @ObservationIgnored let drafts = DraftShelf()
     var isAddingWorkspace = false
     /// "Neues Projekt".
     var isCreatingProject = false

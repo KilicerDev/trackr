@@ -22,10 +22,22 @@ struct NewProjectModal: View {
     @State private var orgID: String?
     @State private var menu: Menu?
     @State private var isSaving = false
+    /// Cancelled or created: nothing to keep on the way out.
+    @State private var isFinished = false
+    @State private var isRestored = false
     @FocusState private var field: Field?
 
     private enum Menu { case status, org }
     private enum Field { case name, key, description }
+
+    private static let draftKey = "project"
+
+    private struct Draft {
+        var name, key, description, color: String
+        var keyEdited: Bool
+        var status: ProjectStatus
+        var orgID: String?
+    }
 
     /// The web's palette for projects.
     static let palette = ["#ef7a6d", "#e07a5f", "#f0a85c", "#e9c46a", "#7fc8a9",
@@ -139,8 +151,9 @@ struct NewProjectModal: View {
             .padding(.bottom, 20)
 
             HStack(spacing: 10) {
+                if isRestored { DraftRestoredNote(clear: clearDraft) }
                 Spacer()
-                SoftButton(title: "Abbrechen", height: 46) { close() }
+                SoftButton(title: "Abbrechen", height: 46) { cancel() }
                 InkButton(title: "Anlegen", trailingIcon: "arrow.right", isBusy: isSaving, height: 46) { save() }
                     .opacity(canSave ? 1 : 0.5)
             }
@@ -156,11 +169,22 @@ struct NewProjectModal: View {
         .padding(isWide ? 24 : 8)
         .onChange(of: name) { if !keyEdited { key = ProjectKey.suggest(from: name) } }
         .onAppear {
+            if let draft = shell.drafts.take(Draft.self, for: Self.draftKey) {
+                name = draft.name
+                key = draft.key
+                keyEdited = draft.keyEdited
+                description = draft.description
+                color = draft.color
+                status = draft.status
+                orgID = draft.orgID
+                isRestored = true
+            }
             Task {
                 try? await Task.sleep(for: .milliseconds(250))
                 field = .name
             }
         }
+        .onDisappear(perform: keepDraft)
     }
 
     /// Wraps on narrow phones instead of pushing the card wider than the screen.
@@ -187,6 +211,33 @@ struct NewProjectModal: View {
         Binding(get: { menu == which }, set: { if $0 { menu = which } else if menu == which { menu = nil } })
     }
 
+    private func keepDraft() {
+        let typed = !trimmedName.isEmpty || !description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        guard !isFinished, typed else { return }
+        shell.drafts.stash(Draft(name: name, key: key, description: description, color: color,
+                                 keyEdited: keyEdited, status: status, orgID: orgID), for: Self.draftKey)
+    }
+
+    private func clearDraft() {
+        animate(Motion.snappy) {
+            name = ""
+            key = ""
+            keyEdited = false
+            description = ""
+            color = Self.palette[6]
+            status = .active
+            orgID = nil
+            isRestored = false
+        }
+        field = .name
+    }
+
+    /// "Abbrechen": closes and forgets what was typed.
+    private func cancel() {
+        isFinished = true
+        close()
+    }
+
     private func close() {
         animate(Motion.panel) { shell.isCreatingProject = false }
     }
@@ -207,6 +258,7 @@ struct NewProjectModal: View {
             defer { isSaving = false }
             do {
                 let project = try await workspace.projects.create(request)
+                isFinished = true
                 close()
                 animate(Motion.panel) {
                     shell.section = .projects

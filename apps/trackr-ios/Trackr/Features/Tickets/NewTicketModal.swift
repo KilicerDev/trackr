@@ -24,12 +24,25 @@ struct NewTicketModal: View {
     @State private var files: [UploadFile] = []
     @State private var isCreating = false
     @State private var shake = 0
+    /// Cancelled or created: nothing to keep on the way out.
+    @State private var isFinished = false
+    @State private var isRestored = false
 
     @State private var menu: Menu?
     @FocusState private var focus: Field?
 
     private enum Field { case subject, description }
     private enum Menu { case org, priority, category }
+
+    private static let draftKey = "ticket"
+
+    private struct Draft {
+        var subject, description: String
+        var orgID: String?
+        var priority: TaskPriority
+        var category: TicketCategory
+        var files: [UploadFile]
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -79,6 +92,7 @@ struct NewTicketModal: View {
         .floatingShadow(1.6)
         .padding(isWide ? 24 : 8)
         .onAppear(perform: setUp)
+        .onDisappear(perform: keepDraft)
     }
 
     // MARK: - Parts
@@ -166,8 +180,9 @@ struct NewTicketModal: View {
 
     private var footer: some View {
         HStack(spacing: 10) {
+            if isRestored { DraftRestoredNote(clear: clearDraft) }
             Spacer()
-            SoftButton(title: "Abbrechen", height: 46) { close() }
+            SoftButton(title: "Abbrechen", height: 46) { cancel() }
             InkButton(title: "Ticket erstellen", trailingIcon: "arrow.right", isBusy: isCreating, height: 46) { create() }
                 .opacity(canCreate ? 1 : 0.5)
                 .animation(Motion.snappy, value: canCreate)
@@ -197,15 +212,54 @@ struct NewTicketModal: View {
     // MARK: - Actions
 
     private func setUp() {
-        orgID = request.orgID
-            ?? orgs.first { $0.id == lastOrg }?.id
-            ?? (orgs.count == 1 ? orgs.first?.id : nil)
-        if let p = request.priority, TaskPriority.ticketCases.contains(p) { priority = p }
-        if let c = request.category { category = c }
+        resetFields()
+        if let draft = shell.drafts.take(Draft.self, for: Self.draftKey) {
+            subject = draft.subject
+            description = draft.description
+            orgID = draft.orgID
+            priority = draft.priority
+            category = draft.category
+            files = draft.files
+            isRestored = true
+        }
         Task {
             try? await Task.sleep(for: .milliseconds(250))
             focus = .subject
         }
+    }
+
+    /// The fresh form for this opening (the request's presets applied).
+    private func resetFields() {
+        subject = ""
+        description = ""
+        orgID = request.orgID
+            ?? orgs.first { $0.id == lastOrg }?.id
+            ?? (orgs.count == 1 ? orgs.first?.id : nil)
+        priority = request.priority.flatMap { TaskPriority.ticketCases.contains($0) ? $0 : nil } ?? .medium
+        category = request.category ?? .general
+        files = []
+    }
+
+    private func keepDraft() {
+        let typed = !subject.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || !description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !files.isEmpty
+        guard !isFinished, typed else { return }
+        shell.drafts.stash(Draft(subject: subject, description: description, orgID: orgID, priority: priority,
+                                 category: category, files: files), for: Self.draftKey)
+    }
+
+    private func clearDraft() {
+        animate(Motion.snappy) {
+            resetFields()
+            isRestored = false
+        }
+        focus = .subject
+    }
+
+    /// "Abbrechen": closes and forgets what was typed.
+    private func cancel() {
+        isFinished = true
+        close()
     }
 
     private func close() {
@@ -236,6 +290,7 @@ struct NewTicketModal: View {
             defer { isCreating = false }
             do {
                 let created = try await workspace.tickets.create(draft, files: files)
+                isFinished = true
                 focus = nil
                 animate(Motion.panel) {
                     shell.newTicket = nil

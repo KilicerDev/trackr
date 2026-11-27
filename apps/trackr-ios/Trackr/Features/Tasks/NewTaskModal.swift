@@ -30,12 +30,29 @@ struct NewTaskModal: View {
     @State private var files: [UploadFile] = []
     @State private var isCreating = false
     @State private var shake = 0
+    /// Cancelled or created: nothing to keep on the way out.
+    @State private var isFinished = false
+    @State private var isRestored = false
 
     @State private var menu: Menu?
     @FocusState private var focus: Field?
 
     private enum Field { case title, description }
     private enum Menu { case project, status, priority, people, due, estimate, tags }
+
+    private static let draftKey = "task"
+
+    private struct Draft {
+        var title, description: String
+        var projectKey: String?
+        var status: TaskStatus
+        var priority: TaskPriority
+        var assignees: [String]
+        var due: String?
+        var estimate: Int?
+        var tags: [String]
+        var files: [UploadFile]
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -85,6 +102,7 @@ struct NewTaskModal: View {
         .floatingShadow(1.6)
         .padding(isWide ? 24 : 8)
         .onAppear(perform: setUp)
+        .onDisappear(perform: keepDraft)
         .task { await workspace.loadDirectoriesIfNeeded() }
     }
 
@@ -233,8 +251,9 @@ struct NewTaskModal: View {
 
     private var footer: some View {
         HStack(spacing: 10) {
+            if isRestored { DraftRestoredNote(clear: clearDraft) }
             Spacer()
-            SoftButton(title: "Abbrechen", height: 46) { close() }
+            SoftButton(title: "Abbrechen", height: 46) { cancel() }
             InkButton(title: "Aufgabe erstellen", trailingIcon: "arrow.right", isBusy: isCreating, height: 46) { create() }
                 .opacity(canCreate ? 1 : 0.5)
                 .animation(Motion.snappy, value: canCreate)
@@ -294,15 +313,72 @@ struct NewTaskModal: View {
     // MARK: - Actions
 
     private func setUp() {
-        status = request.status ?? .todo
-        projectKey = request.projectKey
-            ?? projects.first { $0.key == lastProject }?.key
-            ?? (projects.count == 1 ? projects.first?.key : nil)
-        if let me = workspace.me?.user { assignees = [me.id] }
+        resetFields()
+        if let draft = shell.drafts.take(Draft.self, for: Self.draftKey) {
+            restore(draft)
+            isRestored = true
+        }
         Task {
             try? await Task.sleep(for: .milliseconds(250))
             focus = .title
         }
+    }
+
+    /// The fresh form for this opening (the request's presets applied).
+    private func resetFields() {
+        title = ""
+        description = ""
+        status = request.status ?? .todo
+        priority = .medium
+        projectKey = request.projectKey
+            ?? projects.first { $0.key == lastProject }?.key
+            ?? (projects.count == 1 ? projects.first?.key : nil)
+        assignees = workspace.me.map { [$0.user.id] } ?? []
+        due = nil
+        estimate = nil
+        tags = []
+        files = []
+    }
+
+    private func restore(_ draft: Draft) {
+        title = draft.title
+        description = draft.description
+        projectKey = draft.projectKey
+        status = draft.status
+        priority = draft.priority
+        assignees = draft.assignees
+        due = draft.due
+        estimate = draft.estimate
+        tags = draft.tags
+        files = draft.files
+    }
+
+    /// Anything worth keeping beyond the presets?
+    private var hasInput: Bool {
+        !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || !description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || due != nil || estimate != nil || !tags.isEmpty || !files.isEmpty
+    }
+
+    private func keepDraft() {
+        guard !isFinished, hasInput else { return }
+        shell.drafts.stash(Draft(title: title, description: description, projectKey: projectKey, status: status,
+                                 priority: priority, assignees: assignees, due: due, estimate: estimate,
+                                 tags: tags, files: files), for: Self.draftKey)
+    }
+
+    private func clearDraft() {
+        animate(Motion.snappy) {
+            resetFields()
+            isRestored = false
+        }
+        focus = .title
+    }
+
+    /// "Abbrechen": closes and forgets what was typed.
+    private func cancel() {
+        isFinished = true
+        close()
     }
 
     private func close() {
@@ -336,6 +412,7 @@ struct NewTaskModal: View {
             defer { isCreating = false }
             do {
                 let created = try await workspace.tasks.create(draft, files: files)
+                isFinished = true
                 focus = nil
                 animate(Motion.panel) {
                     shell.newTask = nil
