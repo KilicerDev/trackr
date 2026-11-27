@@ -19,6 +19,9 @@ public final class TaskStore {
     public private(set) var users: [String: API.DisplayUser] = [:]
     /// Detail extras (permissions, authors, assignable people) by task id.
     public private(set) var details: [String: API.TaskDetail] = [:]
+    /// Repeat series by task id, once looked up (an entry holding nil: the
+    /// task doesn't repeat).
+    public private(set) var recurrences: [String: API.RecurrenceSeries?] = [:]
     public private(set) var state: LoadState = .idle
     public private(set) var scope: TaskScope = .mine
 
@@ -158,6 +161,29 @@ public final class TaskStore {
     public func logTime(on id: String, minutes: Int, day: String, note: String? = nil) async throws {
         try await client.logTime(taskID: id, minutes: minutes, day: day, note: note)
         try await refreshDetail(id: id)
+    }
+
+    // MARK: - Repeat
+
+    public func loadRecurrence(for id: String) async throws {
+        recurrences[id] = .some(try await client.taskRecurrence(id: id))
+    }
+
+    public func setRecurrence(
+        for id: String, schedule: API.RecurrenceSchedule, dueOffsetDays: Int?, refreshTemplate: Bool = false
+    ) async throws {
+        recurrences[id] = .some(try await client.setTaskRecurrence(
+            id: id, schedule: schedule, dueOffsetDays: dueOffsetDays, refreshTemplate: refreshTemplate
+        ))
+    }
+
+    public func setRecurrencePaused(_ paused: Bool, for id: String) async throws {
+        recurrences[id] = .some(try await client.setTaskRecurrencePaused(id: id, paused))
+    }
+
+    public func stopRecurrence(for id: String) async throws {
+        try await client.stopTaskRecurrence(id: id)
+        recurrences[id] = .some(nil)
     }
 
     // MARK: - Private

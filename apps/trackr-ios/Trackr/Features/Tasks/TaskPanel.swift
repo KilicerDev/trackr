@@ -142,6 +142,9 @@ struct TaskPanel: View {
                     }
                 }
             }
+            PropertyRow(label: "Wiederholen") {
+                RepeatValue(taskID: task.id, canEdit: canEdit)
+            }
         }
     }
 

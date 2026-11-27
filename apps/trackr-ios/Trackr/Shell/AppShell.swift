@@ -181,6 +181,11 @@ struct AppShell: View {
                 NewTaskModal(request: request)
             }
         }
+        ModalLayer(isPresented: shell.repeatEditor != nil, dismiss: { shell.repeatEditor = nil }) {
+            if let request = shell.repeatEditor {
+                RepeatModal(request: request)
+            }
+        }
         ModalLayer(isPresented: shell.todoTasks != nil, dismiss: { shell.todoTasks = nil }) {
             if let request = shell.todoTasks {
                 TodoTasksModal(request: request)

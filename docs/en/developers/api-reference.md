@@ -63,15 +63,16 @@ In list rows `id` is the human-readable reference and `uuid` the database id; us
 
 ## Tasks
 
-| Method   | Path                     | Description                                                                                                                                                                                                |
-| -------- | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET`    | `/tasks?scope=mine\|all` | List tasks as `{ tasks, users }`. Default scope `mine`.                                                                                                                                                    |
-| `POST`   | `/tasks`                 | Create. Body: `title`, `projectKey`, `description`, `status`, `priority`, `type`, `due`, `estimate`, `tags`, `assigneeIds`, `dependsOnIds`, `plannedFor`, `sourceNoteId`. Returns `201 { id, displayId }`. |
-| `GET`    | `/tasks/:id`             | `{ task, attachments, authors, assignableUsers, canEdit, canComment }`.                                                                                                                                    |
-| `PATCH`  | `/tasks/:id`             | Update any editable field, including `checklist` and `dependsOnIds`.                                                                                                                                       |
-| `DELETE` | `/tasks/:id`             | Delete (requires `project.tasks.delete.any`).                                                                                                                                                              |
-| `POST`   | `/tasks/:id/comments`    | Add a comment: `{ body }`.                                                                                                                                                                                 |
-| `POST`   | `/tasks/:id/time`        | Log time: `{ minutes, date, note }`.                                                                                                                                                                       |
+| Method                       | Path                     | Description                                                                                                                                                                                                |
+| ---------------------------- | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`                        | `/tasks?scope=mine\|all` | List tasks as `{ tasks, users }`. Default scope `mine`.                                                                                                                                                    |
+| `POST`                       | `/tasks`                 | Create. Body: `title`, `projectKey`, `description`, `status`, `priority`, `type`, `due`, `estimate`, `tags`, `assigneeIds`, `dependsOnIds`, `plannedFor`, `sourceNoteId`. Returns `201 { id, displayId }`. |
+| `GET`                        | `/tasks/:id`             | `{ task, attachments, authors, assignableUsers, canEdit, canComment }`.                                                                                                                                    |
+| `PATCH`                      | `/tasks/:id`             | Update any editable field, including `checklist` and `dependsOnIds`.                                                                                                                                       |
+| `DELETE`                     | `/tasks/:id`             | Delete (requires `project.tasks.delete.any`).                                                                                                                                                              |
+| `GET` `PUT` `PATCH` `DELETE` | `/tasks/:id/recurrence`  | The task's repeat series: `PUT { schedule, dueOffsetDays }` sets it up, `PATCH { paused }`, `DELETE` stops.                                                                                                |
+| `POST`                       | `/tasks/:id/comments`    | Add a comment: `{ body }`.                                                                                                                                                                                 |
+| `POST`                       | `/tasks/:id/time`        | Log time: `{ minutes, date, note }`.                                                                                                                                                                       |
 
 ## Tickets
 

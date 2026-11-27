@@ -131,6 +131,8 @@ final class ShellModel {
     var selectedTicketID: String?
     var newTask: NewTaskRequest?
     var todoTasks: TodoTasksRequest?
+    /// "Wiederholen" for a task.
+    var repeatEditor: RepeatRequest?
     var newTicket: NewTicketRequest?
     /// "+ Block" / editing an own block on the week grid.
     var blockEditor: BlockEditorRequest?
