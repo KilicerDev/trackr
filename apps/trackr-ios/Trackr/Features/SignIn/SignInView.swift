@@ -105,7 +105,7 @@ struct SignInCard: View {
         }
         .padding(28)
         .background(Palette.surface, in: .rect(cornerRadius: Radius.panel))
-        .overlay(RoundedRectangle(cornerRadius: Radius.panel).strokeBorder(.white.opacity(0.8)))
+        .overlay(RoundedRectangle(cornerRadius: Radius.panel).strokeBorder(Palette.rim))
         .floatingShadow()
         .onAppear {
             if host.isEmpty, onCancel == nil { host = auth.lastHost }

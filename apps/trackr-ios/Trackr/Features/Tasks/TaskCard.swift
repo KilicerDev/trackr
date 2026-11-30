@@ -48,13 +48,6 @@ struct TaskCard: View {
             RoundedRectangle(cornerRadius: Radius.card)
                 .strokeBorder(isSelected ? Palette.limeDeep : Palette.cardBorder, lineWidth: isSelected ? 2 : 1)
         }
-        .background {
-            // Lime glow around the open card.
-            RoundedRectangle(cornerRadius: Radius.card + 3)
-                .fill(Palette.lime.opacity(isSelected ? 0.45 : 0))
-                .padding(-3)
-                .blur(radius: 3)
-        }
         .scaleEffect(hovering ? 1.01 : 1)
         .onHover { hovering = $0 }
         .animation(Motion.respecting(Motion.snappy), value: isSelected)

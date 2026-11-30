@@ -9,7 +9,7 @@ struct TrackrApp: App {
         WindowGroup {
             RootView()
                 .environment(auth)
-                .preferredColorScheme(.light)
+                .appliesAppearance()
         }
     }
 }

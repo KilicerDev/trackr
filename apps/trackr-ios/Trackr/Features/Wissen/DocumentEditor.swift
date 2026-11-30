@@ -172,7 +172,10 @@ final class EditorController: NSObject, UITextViewDelegate, UIGestureRecognizerD
         view.allowsEditingTextAttributes = false
         view.keyboardDismissMode = .interactive
         view.textLayoutManager?.delegate = self
+        #if !targetEnvironment(macCatalyst)
+        // No on-screen keyboard on the Mac: DocumentScreen pins the toolbar instead.
         view.inputAccessoryView = makeToolbar()
+        #endif
 
         let tap = UITapGestureRecognizer(target: self, action: #selector(tapped(_:)))
         tap.delegate = self
@@ -658,17 +661,22 @@ extension EditorController: NSTextLayoutManagerDelegate {
 /// Palette and measures for drawing off the main actor (TextKit draws
 /// fragments wherever it likes). Same values as Theme.swift / EditorStyle.
 private nonisolated enum Ink {
-    static func color(_ hex: UInt32) -> CGColor {
+    private static func uiColor(_ hex: UInt32) -> UIColor {
         UIColor(red: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255,
-                blue: CGFloat(hex & 0xFF) / 255, alpha: 1).cgColor
+                blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
     }
-    static let ink = color(0x1B1B19)
-    static let inkSoft = color(0x3B3B37)
-    static let secondary = UIColor(cgColor: color(0x74746D))
-    static let tertiary = color(0xA4A49C)
-    static let lime = color(0xCDEA7C)
-    static let card = color(0xF5F5F2)
-    static let cardBorder = color(0xE5E5E0)
+    /// Resolved for the appearance being drawn (TextKit draws inside the
+    /// view's draw pass, where `UITraitCollection.current` is the view's).
+    private static func color(_ light: UInt32, _ dark: UInt32) -> CGColor {
+        (UITraitCollection.current.userInterfaceStyle == .dark ? uiColor(dark) : uiColor(light)).cgColor
+    }
+    static var ink: CGColor { color(0x1B1B19, 0xEDEDE8) }
+    static var inkSoft: CGColor { color(0x3B3B37, 0xCBCBC4) }
+    static var secondary: UIColor { UIColor(cgColor: color(0x74746D, 0x9C9C94)) }
+    static var tertiary: CGColor { color(0xA4A49C, 0x6E6E67) }
+    static var lime: CGColor { uiColor(0xCDEA7C).cgColor }
+    static var card: CGColor { color(0xF5F5F2, 0x20201E) }
+    static var cardBorder: CGColor { color(0xE5E5E0, 0x30302C) }
     static let codeInset: CGFloat = 16
     static let quoteIndent: CGFloat = 17
 }
@@ -867,6 +875,7 @@ private struct AtomView: View {
 // MARK: - Toolbar
 
 /// Above the keyboard: undo/redo, marks, block types, lists, quote, indent.
+/// On the Mac (no keyboard to ride on) it's pinned below the document.
 struct EditorToolbar: View {
     let state: EditorState
 
@@ -898,6 +907,7 @@ struct EditorToolbar: View {
                 .padding(.horizontal, 6)
             }
             .scrollIndicators(.hidden)
+            #if !targetEnvironment(macCatalyst)
             Button { state.run(.dismiss) } label: {
                 Image(systemName: "keyboard.chevron.compact.down")
                     .font(.system(size: 15, weight: .medium))

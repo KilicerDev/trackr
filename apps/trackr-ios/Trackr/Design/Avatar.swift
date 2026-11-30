@@ -13,7 +13,7 @@ struct Avatar: View {
             .overlay {
                 Text(Format.initials(user?.name))
                     .font(.geist(size * 0.38, .semibold))
-                    .foregroundStyle(Palette.ink.opacity(0.78))
+                    .foregroundStyle(Color(hex: 0x1B1B19, opacity: 0.78))
                     .minimumScaleFactor(0.6)
             }
             .accessibilityLabel(user?.name ?? "Unbekannt")

@@ -122,7 +122,7 @@ struct AttachmentTile: View {
         }
         .overlay {
             if isOpening {
-                RoundedRectangle(cornerRadius: 14).fill(.white.opacity(0.6))
+                RoundedRectangle(cornerRadius: 14).fill(Palette.raised.opacity(0.6))
                 BusyDots()
             }
         }

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Mac Catalyst only (CODE_SIGN_ENTITLEMENTS[sdk=macosx*]); iOS needs none. -->
+	<!-- Keychain (KeychainStore): without an access group the Mac signs the
+	     app without a provisioning profile, and the iOS-style keychain
+	     refuses every item, so the login never survives a quit. -->
+	<key>keychain-access-groups</key>
+	<array>
+		<string>$(AppIdentifierPrefix)com.kilicer.trackr</string>
+	</array>
+	<key>com.apple.security.app-sandbox</key>
+	<true/>
+	<key>com.apple.security.network.client</key>
+	<true/>
+	<!-- Attachments: the file picker hands out user-selected files. Must be
+	     read-write: .fileImporter opens files in place, and with read-only
+	     Catalyst can't wrap the picked URL ("Failed to create an
+	     FPSandboxingURLWrapper", EPERM), so Open silently returns nothing. -->
+	<key>com.apple.security.files.user-selected.read-write</key>
+	<true/>
+</dict>
+</plist>

@@ -188,7 +188,7 @@ struct RepeatModal: View {
         .frame(maxWidth: isWide ? 520 : .infinity)
         .background(Palette.raised, in: .rect(cornerRadius: Radius.panel))
         .clipShape(.rect(cornerRadius: Radius.panel))
-        .overlay(RoundedRectangle(cornerRadius: Radius.panel).strokeBorder(.white))
+        .overlay(RoundedRectangle(cornerRadius: Radius.panel).strokeBorder(Palette.rim))
         .floatingShadow(1.6)
         .padding(isWide ? 24 : 8)
         .onAppear(perform: seed)

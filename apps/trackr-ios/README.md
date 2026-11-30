@@ -4,6 +4,9 @@ SwiftUI app for iPhone, iPhone Duo and iPad — one universal target, custom UI 
 Successor of `../trackr-mobile-ios/`; both coexist until this one ships.
 
 Open `Trackr.xcodeproj`, pick the **Trackr** scheme and any simulator.
+For the Mac (Mac Catalyst, same target) pick **My Mac** as destination.
+Mac-only code sits behind `#if targetEnvironment(macCatalyst)`; the Mac's
+sandbox entitlements are in `Trackr.macos.entitlements`.
 
 ## Layout
 
@@ -48,7 +51,9 @@ Rules of thumb:
 - **Look:** colors, fonts, radii and springs only from `Theme.swift`
   (`Palette`, `.geist(…)`, `Radius`, `Motion`). Animate with
   `animate(…)` / `Motion.respecting(…)` so Reduce Motion is honored.
-  Light only (the design has no dark variant).
+  Light and dark: every `Palette` color has both (`Color(light:dark:)`);
+  never hard-code `.white`/hex for surfaces or text. The choice (System /
+  Hell / Dunkel, Einstellungen) is put on the window (`Appearance.swift`).
 - **No device checks.** Layout follows the window width:
   `AppShell.wideMinWidth` switches rail/side panel ↔ dock/bottom sheet;
   screens read `\.isWide`.

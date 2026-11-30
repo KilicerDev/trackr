@@ -57,6 +57,16 @@ struct DocumentScreen: View {
         }
         .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.interactively)
+        #if targetEnvironment(macCatalyst)
+        // The iOS toolbar rides on the keyboard; the Mac has none, so it stays put.
+        .safeAreaInset(edge: .bottom) {
+            if doc.isWritable {
+                EditorToolbar(state: editor)
+                    .frame(maxWidth: 700)
+                    .padding(.bottom, 8)
+            }
+        }
+        #endif
         .task { await doc.open(in: workspace) }
         .onAppear {
             // A note just made with "+": empty title, cursor in it.

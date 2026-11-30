@@ -103,7 +103,9 @@ struct SearchPicker<Item: Identifiable, Leading: View>: View {
             }
             .scrollIndicators(.visible)
             .scrollDismissesKeyboard(.never)
-            .frame(height: listHeight)
+            // Its full height when there's room; shrinks (and scrolls)
+            // when the popup is capped near the window's edge.
+            .frame(minHeight: 80, idealHeight: listHeight, maxHeight: listHeight)
         }
         .onAppear {
             // After the popup's entrance, or the field misses the focus.

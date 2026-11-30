@@ -143,11 +143,7 @@ struct TaskActivityList: View {
             } content: {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(user(comment.user)?.name ?? "Unbekannt").font(.geist(14, .semibold)).foregroundStyle(Palette.ink)
-                    RichBodyText(text: comment.text, size: 14.5) { user($0)?.name }
-                        .font(.geist(14.5))
-                        .foregroundStyle(Palette.inkSoft)
-                        .tint(Palette.ink)
-                        .textSelection(.enabled)
+                    RichBodyText(text: comment.text, size: 14.5, name: { user($0)?.name })
                     if let files = comment.files, !files.isEmpty {
                         AttachmentGrid(attachments: files, tileSize: 64).padding(.top, 4)
                     }

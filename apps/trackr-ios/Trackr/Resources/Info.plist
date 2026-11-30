@@ -9,8 +9,6 @@
 		<string>GeistMono.ttf</string>
 	</array>
 	<!-- The design exists in light only ("Light Mono"). -->
-	<key>UIUserInterfaceStyle</key>
-	<string>Light</string>
 	<!-- Plain-http dev servers on localhost / the LAN (self-hosted trackr). -->
 	<key>NSAppTransportSecurity</key>
 	<dict>

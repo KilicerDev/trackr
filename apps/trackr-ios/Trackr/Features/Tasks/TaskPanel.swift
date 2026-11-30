@@ -104,6 +104,25 @@ struct TaskPanel: View {
             .padding(.horizontal, 12)
             .frame(height: 32)
             .background(Palette.fill, in: .capsule)
+            if let source = task.sourceTicket {
+                // Made from a ticket ("Aufgabe daraus machen"): say so, and go there.
+                Button { openTicket(source.id) } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "ticket").font(.system(size: 11.5, weight: .semibold))
+                        Text(source.displayId).font(.geist(13.5, .medium))
+                        Image(systemName: "arrow.up.right").font(.system(size: 9.5, weight: .bold))
+                            .foregroundStyle(Palette.tertiary)
+                    }
+                    .foregroundStyle(Palette.inkSoft)
+                    .padding(.horizontal, 12)
+                    .frame(height: 32)
+                    .overlay(Capsule().strokeBorder(Palette.cardBorder))
+                    .contentShape(.capsule)
+                }
+                .buttonStyle(.press)
+                .help("Ticket \(source.displayId) öffnen")
+                .accessibilityLabel("Aus Ticket \(source.displayId), öffnen")
+            }
             Spacer()
             IconButton(systemImage: "link", size: 40, label: "Link kopieren") {
                 let url = workspace.host.appending(path: "tasks").appending(queryItems: [URLQueryItem(name: "task", value: task.key)])
@@ -111,6 +130,19 @@ struct TaskPanel: View {
                 overlays.toast("Link kopiert", tone: .success)
             }
             IconButton(systemImage: "xmark", size: 40, label: "Schließen", action: close)
+        }
+    }
+
+    private func openTicket(_ id: String) {
+        Task {
+            do {
+                if workspace.tickets.ticket(id: id) == nil {
+                    try await workspace.tickets.refreshDetail(id: id, insertIfNew: true)
+                }
+                shell.showTicket(id)
+            } catch {
+                overlays.error(error)
+            }
         }
     }
 
@@ -178,6 +210,8 @@ struct TaskPanelHeader: View {
     /// Field text: mention/reference tokens shown as their display runs.
     @State private var description = ""
     @State private var descriptionPicks = MentionDraft()
+    /// The description is being edited (the field shows, then takes focus).
+    @State private var editingDescription = false
     @State private var statusMenu = false
     @State private var priorityMenu = false
     @State private var tagMenu = false
@@ -262,29 +296,32 @@ struct TaskPanelHeader: View {
             descriptionView
         }
         .onAppear(perform: syncDrafts)
-        .onChange(of: task.id) { syncDrafts() }
+        .onChange(of: task.id) { editingDescription = false; syncDrafts() }
         .onChange(of: task.title) { if focus != .title { title = task.title } }
         .onChange(of: task.description) { if focus != .description { restoreDescription() } }
-        .onChange(of: focus) { old, _ in commit(old) }
+        .onChange(of: focus) { old, new in
+            commit(old)
+            if new != .description { editingDescription = false }
+        }
     }
 
     @ViewBuilder
     private var descriptionView: some View {
         let text = task.description ?? ""
-        if focus == .description || (text.isEmpty && canEdit) {
+        if editingDescription || focus == .description || (text.isEmpty && canEdit) {
             TextField("Beschreibung hinzufügen…", text: $description, axis: .vertical)
                 .font(.body15)
                 .foregroundStyle(Palette.inkSoft)
                 .focused($focus, equals: .description)
                 .lineLimit(1 ... 14)
+                .onAppear {
+                    // Focus only once the field exists — setting it from the
+                    // tap on the text below is dropped (no such field yet).
+                    if editingDescription { Task { @MainActor in focus = .description } }
+                }
         } else if !text.isEmpty {
-            RichBodyText(text: text, size: 15, name: userName)
-                .font(.body15)
-                .foregroundStyle(Palette.inkSoft)
-                .tint(Palette.ink)
+            RichBodyText(text: text, size: 15, onTap: canEdit ? { editingDescription = true } : nil, name: userName)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(.rect)
-                .onTapGesture { if canEdit { focus = .description } }
         }
     }
 

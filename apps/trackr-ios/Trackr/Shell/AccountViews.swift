@@ -88,6 +88,7 @@ struct SettingsScreen: View {
     @Environment(Workspace.self) private var workspace
     @Environment(ShellModel.self) private var shell
     @Environment(\.isWide) private var isWide
+    @AppStorage(Appearance.storageKey) private var appearance: Appearance = .system
 
     var body: some View {
         ScrollView {
@@ -119,6 +120,26 @@ struct SettingsScreen: View {
                 }
                 .staggeredAppear(1)
 
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Darstellung").font(.label14).foregroundStyle(Palette.secondary).padding(.leading, 4)
+                    card {
+                        HStack(spacing: 12) {
+                            Image(systemName: appearance == .dark ? "moon" : appearance == .light ? "sun.max" : "circle.lefthalf.filled")
+                                .font(.system(size: 15, weight: .medium))
+                                .foregroundStyle(Palette.secondary)
+                                .frame(width: 22)
+                                .contentTransition(.symbolEffect(.replace))
+                            Text("Erscheinungsbild").font(.body15).foregroundStyle(Palette.ink)
+                            Spacer(minLength: 8)
+                            SegmentedSwitch(options: Appearance.allCases, selection: $appearance, title: \.label)
+                        }
+                        .padding(.leading, 16)
+                        .padding(.trailing, 10)
+                        .padding(.vertical, 10)
+                    }
+                }
+                .staggeredAppear(2)
+
                 Button {
                     Task { await auth.signOut() }
                 } label: {
@@ -132,7 +153,7 @@ struct SettingsScreen: View {
                     .background(Palette.dangerSoft.opacity(0.7), in: .rect(cornerRadius: Radius.field))
                 }
                 .buttonStyle(.pressSoft)
-                .staggeredAppear(2)
+                .staggeredAppear(3)
 
                 Text("Schrift: Geist (SIL Open Font License)")
                     .font(.meta)

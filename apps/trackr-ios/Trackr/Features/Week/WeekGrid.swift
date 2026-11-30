@@ -195,7 +195,7 @@ struct DayHeader: View {
             GeometryReader { geo in
                 let share = capacity > 0 ? min(Double(booked) / Double(capacity), 1) : 0
                 ZStack(alignment: .leading) {
-                    Capsule().fill(isToday ? Color.white.opacity(0.18) : Palette.cardBorder)
+                    Capsule().fill(isToday ? Palette.surface.opacity(0.18) : Palette.cardBorder)
                     Capsule()
                         .fill(booked > capacity && capacity > 0 ? Palette.overrun : Palette.lime)
                         .frame(width: geo.size.width * share)

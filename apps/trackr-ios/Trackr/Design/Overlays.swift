@@ -151,15 +151,20 @@ struct OverlayHost: View {
         let x = popup.edge == .leading ? popup.anchor.minX : popup.anchor.maxX - width
         let clampedX = min(max(margin, x), size.width - width - margin)
         let below = popup.anchor.maxY + 8
-        let fitsBelow = below + cardHeight <= size.height - margin
-        let y = fitsBelow || popup.anchor.minY - 8 - cardHeight < margin ? below : popup.anchor.minY - 8 - cardHeight
+        let spaceBelow = size.height - margin - below
+        let spaceAbove = popup.anchor.minY - 8 - margin
+        // Below when it fits there (or there's more room there than above);
+        // either way the card never grows past the window's edge.
+        let fitsBelow = cardHeight <= spaceBelow || spaceBelow >= spaceAbove
+        let maxHeight = max(120, min(size.height * 0.62, fitsBelow ? spaceBelow : spaceAbove))
+        let y = fitsBelow ? below : popup.anchor.minY - 8 - min(cardHeight, maxHeight)
         let anchor: UnitPoint = switch (popup.edge, fitsBelow) {
         case (.leading, true): .topLeading
         case (.trailing, true): .topTrailing
         case (.leading, false): .bottomLeading
         case (.trailing, false): .bottomTrailing
         }
-        return CappedHeight(max: size.height * 0.62) {
+        return CappedHeight(max: maxHeight) {
             popup.content()
         }
             .frame(width: width, alignment: .leading)

@@ -254,7 +254,7 @@ struct DayStrip: View {
                         Text(WeekFacts.weekday(date)).font(.geist(12))
                         Text(WeekFacts.dayNumber(date)).font(.geist(16, .semibold))
                         ZStack(alignment: .leading) {
-                            Capsule().fill(isOn ? Color.white.opacity(0.2) : Palette.cardBorder)
+                            Capsule().fill(isOn ? Palette.surface.opacity(0.2) : Palette.cardBorder)
                             Capsule().fill(Palette.lime).frame(width: 26 * min(CGFloat(booked) / CGFloat(capacity), 1))
                         }
                         .frame(width: 26, height: 3)

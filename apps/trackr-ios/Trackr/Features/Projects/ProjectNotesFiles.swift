@@ -316,10 +316,10 @@ struct ProjectFilesTab: View {
     private func badge(_ file: API.ProjectFile) -> some View {
         let ext = (file.filename as NSString).pathExtension.uppercased()
         let tone: Color = switch FileKind.of(file) {
-        case .video: Color(hex: 0xDCE6F3)
+        case .video: Palette.pastel(0xDCE6F3, hue: 0x5B7FDB)
         case .document: Palette.dangerSoft
-        case .image: Color(hex: 0xF3E6B8)
-        case .sheet: Color(hex: 0xD6EFE2)
+        case .image: Palette.pastel(0xF3E6B8, hue: 0xD9A22E)
+        case .sheet: Palette.pastel(0xD6EFE2, hue: 0x5DAE7C)
         case .other: Palette.fill
         }
         return Text(ext.isEmpty ? "DATEI" : String(ext.prefix(4)))

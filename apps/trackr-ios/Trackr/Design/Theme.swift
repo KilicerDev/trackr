@@ -11,24 +11,29 @@ import TrackrKit
 
 enum Palette {
     /// Window background (behind the board).
-    static let canvas = Color(hex: 0xF2F2EE)
+    static let canvas = Color(light: 0xF2F2EE, dark: 0x121211)
     /// The board container, panels and modals.
-    static let surface = Color(hex: 0xFBFBF9)
-    static let raised = Color.white
+    static let surface = Color(light: 0xFBFBF9, dark: 0x1A1A18)
+    static let raised = Color(light: 0xFFFFFF, dark: 0x232321)
     /// Cards on the board.
-    static let card = Color(hex: 0xF5F5F2)
-    static let cardBorder = Color(hex: 0xE5E5E0)
+    static let card = Color(light: 0xF5F5F2, dark: 0x20201E)
+    static let cardBorder = Color(light: 0xE5E5E0, dark: 0x30302C)
     /// Column header band, modal footer.
-    static let band = Color(hex: 0xEDEDE9)
+    static let band = Color(light: 0xEDEDE9, dark: 0x1F1F1D)
     /// Neutral pills, icon buttons, inputs.
-    static let fill = Color(hex: 0xEBEBE7)
-    static let fillPressed = Color(hex: 0xE0E0DB)
-    static let hairline = Color(hex: 0xE3E3DE)
+    static let fill = Color(light: 0xEBEBE7, dark: 0x2B2B28)
+    static let fillPressed = Color(light: 0xE0E0DB, dark: 0x363632)
+    static let hairline = Color(light: 0xE3E3DE, dark: 0x2D2D2A)
+    /// The bright rim on floating cards (modals, sign-in) — white in light,
+    /// a faint highlight in dark.
+    static let rim = Color.dynamic(light: .white, dark: .white.opacity(0.06))
+    /// The knob of a toggle.
+    static let knob = Color(light: 0xFFFFFF, dark: 0xF2F2EE)
 
-    static let ink = Color(hex: 0x1B1B19)
-    static let inkSoft = Color(hex: 0x3B3B37)
-    static let secondary = Color(hex: 0x74746D)
-    static let tertiary = Color(hex: 0xA4A49C)
+    static let ink = Color(light: 0x1B1B19, dark: 0xEDEDE8)
+    static let inkSoft = Color(light: 0x3B3B37, dark: 0xCBCBC4)
+    static let secondary = Color(light: 0x74746D, dark: 0x9C9C94)
+    static let tertiary = Color(light: 0xA4A49C, dark: 0x6E6E67)
 
     static let lime = Color(hex: 0xCDEA7C)
     static let limeDeep = Color(hex: 0xB3D94F)
@@ -37,20 +42,35 @@ enum Palette {
     /// The Trackr brand coral — the logo bars, nothing else.
     static let brand = Color(hex: 0xFF4867)
 
-    static let danger = Color(hex: 0xD4491F)
-    static let dangerSoft = Color(hex: 0xF8DDD3)
-    static let dangerInk = Color(hex: 0x9A3214)
+    static let danger = Color(light: 0xD4491F, dark: 0xEC6A42)
+    static let dangerSoft = Color(light: 0xF8DDD3, dark: 0x3B221A)
+    static let dangerInk = Color(light: 0x9A3214, dark: 0xF4AE95)
     static let overrun = Color(hex: 0xEE9A78)
     /// Internal notes (staff only): a soft amber, never mistaken for a reply.
     /// The dot on tickets still waiting for a first staff reply (web: #e9c46a).
     static let waiting = Color(hex: 0xE9C46A)
-    static let note = Color(hex: 0xF7EDCB)
-    static let noteInk = Color(hex: 0x6B5312)
+    static let note = Color(light: 0xF7EDCB, dark: 0x352E1C)
+    static let noteInk = Color(light: 0x6B5312, dark: 0xE8D49A)
 
-    static let backdrop = Color(hex: 0x6E6E66)
+    static let backdrop = Color(light: 0x6E6E66, dark: 0x000000)
+
+    /// A pastel background in light mode; in dark the hue, dimmed.
+    static func pastel(_ light: UInt32, hue: UInt32) -> Color {
+        .dynamic(light: Color(hex: light), dark: Color(hex: hue, opacity: 0.22))
+    }
 }
 
 extension Color {
+    /// One color per appearance; follows the window's light/dark setting.
+    init(light: UInt32, dark: UInt32) {
+        self = .dynamic(light: Color(hex: light), dark: Color(hex: dark))
+    }
+
+    static func dynamic(light: Color, dark: Color) -> Color {
+        let light = UIColor(light), dark = UIColor(dark)
+        return Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? dark : light })
+    }
+
     init(hex: UInt32, opacity: Double = 1) {
         self.init(
             .sRGB,
@@ -117,6 +137,13 @@ struct Tint: Equatable {
     static let neutral = Tint(background: Palette.fill, dot: nil, text: Palette.inkSoft)
     static let danger = Tint(background: Palette.dangerSoft, dot: Palette.danger, text: Palette.dangerInk)
 
+    /// A pastel pill: `background` and `text` in light mode; in dark the
+    /// dot's hue dimmed behind the pastel as text.
+    static func pastel(background: UInt32, dot: UInt32, text: UInt32) -> Tint {
+        Tint(background: Palette.pastel(background, hue: dot), dot: Color(hex: dot),
+             text: Color(light: text, dark: background))
+    }
+
     /// Status/priority colors from the web taxonomy, softened for pills.
     static func taxonomy(_ hex: UInt32) -> Tint {
         Tint(background: Color(hex: hex, opacity: 0.24), dot: Color(hex: hex), text: Palette.ink)
@@ -131,9 +158,9 @@ extension TaskStatus {
     var tint: Tint {
         switch self {
         case .todo, .backlog: Tint(background: Palette.fill, dot: Color(hex: 0x8E8E88), text: Palette.inkSoft)
-        case .inProgress: Tint(background: Color(hex: 0xF5E4B3), dot: Color(hex: 0xD9A22E), text: Color(hex: 0x5C4510))
-        case .inReview: Tint(background: Color(hex: 0xE4DDF7), dot: Color(hex: 0x8C6FD6), text: Color(hex: 0x45358A))
-        case .done: Tint(background: Color(hex: 0xDDEFD9), dot: Color(hex: 0x5DAE7C), text: Color(hex: 0x24563A))
+        case .inProgress: .pastel(background: 0xF5E4B3, dot: 0xD9A22E, text: 0x5C4510)
+        case .inReview: .pastel(background: 0xE4DDF7, dot: 0x8C6FD6, text: 0x45358A)
+        case .done: .pastel(background: 0xDDEFD9, dot: 0x5DAE7C, text: 0x24563A)
         default: .taxonomy(colorHex)
         }
     }
@@ -150,12 +177,12 @@ extension TicketStatus {
     /// the customer is quiet lilac, waiting on us is the warm one.
     var tint: Tint {
         switch self {
-        case .open: Tint(background: Color(hex: 0xDCE5FA), dot: Color(hex: 0x5B7FDB), text: Color(hex: 0x24397A))
-        case .inProgress: Tint(background: Color(hex: 0xF5E4B3), dot: Color(hex: 0xD9A22E), text: Color(hex: 0x5C4510))
-        case .waitingOnCustomer: Tint(background: Color(hex: 0xE4DDF7), dot: Color(hex: 0x8C6FD6), text: Color(hex: 0x45358A))
+        case .open: .pastel(background: 0xDCE5FA, dot: 0x5B7FDB, text: 0x24397A)
+        case .inProgress: .pastel(background: 0xF5E4B3, dot: 0xD9A22E, text: 0x5C4510)
+        case .waitingOnCustomer: .pastel(background: 0xE4DDF7, dot: 0x8C6FD6, text: 0x45358A)
         case .waitingOnAgent: Tint(background: Palette.dangerSoft, dot: Palette.danger, text: Palette.dangerInk)
-        case .paused: Tint(background: Color(hex: 0xF3EBCB), dot: Color(hex: 0xE9C46A), text: Color(hex: 0x5C4A10))
-        case .resolved: Tint(background: Color(hex: 0xDDEFD9), dot: Color(hex: 0x5DAE7C), text: Color(hex: 0x24563A))
+        case .paused: .pastel(background: 0xF3EBCB, dot: 0xE9C46A, text: 0x5C4A10)
+        case .resolved: .pastel(background: 0xDDEFD9, dot: 0x5DAE7C, text: 0x24563A)
         case .closed: Tint(background: Palette.fill, dot: Color(hex: 0x8E8E88), text: Palette.inkSoft)
         }
     }

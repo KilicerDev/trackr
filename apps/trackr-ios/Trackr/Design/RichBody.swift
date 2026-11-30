@@ -9,6 +9,7 @@
 
 import SwiftUI
 import TrackrKit
+import UIKit
 
 enum RichBody {
     static let refScheme = "trackr-ref"
@@ -175,31 +176,141 @@ extension RichBody {
 }
 
 /// A description, comment or message body: rich text, with markdown tables
-/// drawn as a grid. Font, color and tint come from the environment, like a
-/// plain `Text`.
+/// drawn as a grid. The text can be selected and copied (drag on the Mac,
+/// long-press on touch); `onTap` fires for a plain tap that isn't on a link
+/// and doesn't just end a selection — the task panel uses it to start editing.
 struct RichBodyText: View {
     let text: String
     var size: CGFloat
+    var color: Color = Palette.inkSoft
+    var onTap: (() -> Void)? = nil
     var name: (String) -> String? = { _ in nil }
 
     var body: some View {
         let blocks = RichBody.blocks(text)
         if blocks.count <= 1, case .text(let value)? = blocks.first {
-            Text(RichBody.attributed(value, size: size, name: name))
+            selectable(value)
         } else if blocks.isEmpty {
-            Text(RichBody.attributed(text, size: size, name: name))
+            selectable(text)
         } else {
             VStack(alignment: .leading, spacing: 10) {
                 ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
                     switch block {
                     case .text(let value):
-                        Text(RichBody.attributed(value, size: size, name: name))
+                        selectable(value)
                     case .table(let rows):
                         RichTable(rows: rows, size: size - 1, name: name)
+                            .textSelection(.enabled)
+                            .contentShape(.rect)
+                            .onTapGesture { onTap?() }
                     }
                 }
             }
         }
+    }
+
+    private func selectable(_ value: String) -> some View {
+        SelectableText(text: RichBody.attributed(value, size: size, name: name), size: size, color: color, onTap: onTap)
+    }
+}
+
+/// A read-only, selectable UITextView showing a `RichBody.attributed` string
+/// in Geist. SwiftUI's `Text` only offers "copy all" on iOS; this gives real
+/// range selection. `!` reference links go through the environment's
+/// `openURL` (see `.opensReferences()`).
+private struct SelectableText: UIViewRepresentable {
+    let text: AttributedString
+    let size: CGFloat
+    let color: Color
+    let onTap: (() -> Void)?
+
+    func makeUIView(context: Context) -> UITextView {
+        let view = UITextView()
+        view.isEditable = false
+        view.isSelectable = true
+        view.isScrollEnabled = false
+        view.backgroundColor = .clear
+        view.textContainerInset = .zero
+        view.textContainer.lineFragmentPadding = 0
+        view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        view.delegate = context.coordinator
+        let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tapped(_:)))
+        tap.delegate = context.coordinator
+        view.addGestureRecognizer(tap)
+        return view
+    }
+
+    func updateUIView(_ view: UITextView, context: Context) {
+        context.coordinator.onTap = onTap
+        context.coordinator.openURL = context.environment.openURL
+        view.linkTextAttributes = [.foregroundColor: UIColor(Palette.ink)]
+        let string = Self.uiKit(text, font: font(compatibleWith: view.traitCollection), color: UIColor(color))
+        if view.attributedText != string { view.attributedText = string }
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextView, context: Context) -> CGSize? {
+        let width = proposal.width ?? UIView.layoutFittingExpandedSize.width
+        guard width.isFinite, width > 0 else { return nil }
+        let fit = uiView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
+        return CGSize(width: width, height: ceil(fit.height))
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    private func font(compatibleWith traits: UITraitCollection) -> UIFont {
+        UIFontMetrics(forTextStyle: .body).scaledFont(for: EditorStyle.font(size: size), compatibleWith: traits)
+    }
+
+    /// SwiftUI-scoped runs (markdown intents, pill font/colors) as UIKit attributes.
+    private static func uiKit(_ text: AttributedString, font base: UIFont, color: UIColor) -> NSAttributedString {
+        let out = NSMutableAttributedString()
+        let size = base.pointSize
+        for run in text.runs {
+            let intent = run.inlinePresentationIntent ?? []
+            let isPill = run.swiftUI.font != nil
+            let weight: UIFont.Weight = intent.contains(.stronglyEmphasized) ? .semibold : isPill ? .medium : .regular
+            var attributes: [NSAttributedString.Key: Any] = [
+                .font: EditorStyle.font(size: intent.contains(.code) ? size * 0.92 : size, weight: weight,
+                                        italic: intent.contains(.emphasized), mono: intent.contains(.code)),
+                .foregroundColor: run.swiftUI.foregroundColor.map { UIColor($0) } ?? color,
+            ]
+            if let background = run.swiftUI.backgroundColor { attributes[.backgroundColor] = UIColor(background) }
+            if intent.contains(.strikethrough) { attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
+            if let link = run.link { attributes[.link] = link }
+            out.append(NSAttributedString(string: String(text[run.range].characters), attributes: attributes))
+        }
+        return out
+    }
+
+    @MainActor
+    final class Coordinator: NSObject, UITextViewDelegate, UIGestureRecognizerDelegate {
+        var onTap: (() -> Void)?
+        var openURL: OpenURLAction?
+
+        func textView(_ textView: UITextView, primaryActionFor textItem: UITextItem, defaultAction: UIAction) -> UIAction? {
+            guard case .link(let url) = textItem.content, let openURL else { return defaultAction }
+            return UIAction { _ in openURL(url) }
+        }
+
+        @objc func tapped(_ recognizer: UITapGestureRecognizer) {
+            onTap?()
+        }
+
+        func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+            guard onTap != nil, let view = recognizer.view as? UITextView else { return false }
+            // A tap that ends a selection only clears it.
+            if view.selectedRange.length > 0 { return false }
+            // Links handle their own taps.
+            let point = recognizer.location(in: view)
+            if let position = view.closestPosition(to: point) {
+                let index = view.offset(from: view.beginningOfDocument, to: position)
+                let probe = [index, index - 1].filter { $0 >= 0 && $0 < view.attributedText.length }
+                if probe.contains(where: { view.attributedText.attribute(.link, at: $0, effectiveRange: nil) != nil }) { return false }
+            }
+            return true
+        }
+
+        func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
     }
 }
 

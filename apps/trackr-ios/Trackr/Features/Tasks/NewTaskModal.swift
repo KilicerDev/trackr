@@ -99,7 +99,7 @@ struct NewTaskModal: View {
         .frame(maxWidth: isWide ? 700 : .infinity)
         .background(Palette.raised, in: .rect(cornerRadius: Radius.panel))
         .clipShape(.rect(cornerRadius: Radius.panel))
-        .overlay(RoundedRectangle(cornerRadius: Radius.panel).strokeBorder(.white))
+        .overlay(RoundedRectangle(cornerRadius: Radius.panel).strokeBorder(Palette.rim))
         .floatingShadow(1.6)
         .padding(isWide ? 24 : 8)
         .onAppear(perform: setUp)
@@ -125,10 +125,18 @@ struct NewTaskModal: View {
                 .background(Palette.fill, in: .capsule)
             }
             .buttonStyle(.press)
-            .popup(isPresented: binding(.project), width: 280) {
-                PopupList(title: "Projekt", options: projects, isSelected: { $0.key == projectKey }, label: \.name) { project in
+            .popup(isPresented: binding(.project), width: 320) {
+                SearchPicker(
+                    items: projects,
+                    isSelected: { $0?.key == projectKey },
+                    title: \.name,
+                    searchText: \.key,
+                    placeholder: "Projekt suchen",
+                    emptyText: "Kein Projekt gefunden"
+                ) { project in
                     Circle().fill(Color(css: project.color)).frame(width: 8, height: 8).frame(width: 18)
-                } select: { project in
+                } pick: { project in
+                    guard let project else { return }
                     menu = nil
                     animate {
                         projectKey = project.key

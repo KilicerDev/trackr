@@ -41,6 +41,7 @@ private struct FilePickerMenu: ViewModifier {
     @State private var isImporting = false
     @State private var isPickingPhotos = false
     @State private var photoItems: [PhotosPickerItem] = []
+    @Environment(OverlayCenter.self) private var overlays
 
     func body(content: Content) -> some View {
         content
@@ -62,9 +63,16 @@ private struct FilePickerMenu: ViewModifier {
                 .padding(6)
             }
             .fileImporter(isPresented: $isImporting, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
-                if case .success(let urls) = result {
+                switch result {
+                case .success(let urls):
                     let files = FileSources.files(from: urls)
                     if !files.isEmpty { pick(files) }
+                    if files.count < urls.count {
+                        overlays.toast(urls.count == 1 ? "Datei konnte nicht gelesen werden"
+                                                       : "Nicht alle Dateien konnten gelesen werden", tone: .error)
+                    }
+                case .failure(let error):
+                    overlays.error(error)
                 }
             }
             .photosPicker(isPresented: $isPickingPhotos, selection: $photoItems, maxSelectionCount: 10,

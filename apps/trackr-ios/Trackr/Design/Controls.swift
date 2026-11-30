@@ -232,7 +232,7 @@ struct ToggleSwitch: View {
                 .fill(isOn ? Palette.ink : Palette.fillPressed)
                 .frame(width: 42, height: 26)
                 .overlay(alignment: isOn ? .trailing : .leading) {
-                    Circle().fill(.white).padding(3)
+                    Circle().fill(isOn ? Palette.surface : Palette.knob).padding(3)
                         .shadow(color: .black.opacity(0.12), radius: 2, y: 1)
                 }
         }

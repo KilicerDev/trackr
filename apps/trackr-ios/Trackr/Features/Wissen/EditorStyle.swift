@@ -117,7 +117,7 @@ enum EditorStyle {
         var attrs: [NSAttributedString.Key: Any] = [
             .font: font(size: inlineCode ? size * 0.88 : size, weight: weight,
                         italic: marks?.has("italic") == true, mono: isCode || inlineCode),
-            .foregroundColor: UIColor(checked ? Palette.secondary : Palette.ink.opacity(isHeading(block) ? 1 : 0.9)),
+            .foregroundColor: checked ? UIColor(Palette.secondary) : UIColor(Palette.ink).withAlphaComponent(isHeading(block) ? 1 : 0.9),
         ]
         if inlineCode { attrs[.backgroundColor] = UIColor(Palette.fill) }
         if marks?.has("underline") == true || marks?.link != nil {

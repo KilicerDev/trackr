@@ -207,13 +207,10 @@ struct TicketPanelHeader: View {
 
     @Environment(Workspace.self) private var workspace
     @State private var subject = ""
-    /// Field text: mention/reference tokens shown as their display runs.
-    @State private var description = ""
-    @State private var descriptionPicks = MentionDraft()
     @State private var menu: Menu?
     @FocusState private var focus: Field?
 
-    private enum Field { case subject, description }
+    private enum Field { case subject }
     private enum Menu { case status, priority, category, tags }
 
     var body: some View {
@@ -304,27 +301,15 @@ struct TicketPanelHeader: View {
         .onAppear(perform: syncDrafts)
         .onChange(of: ticket.id) { syncDrafts() }
         .onChange(of: ticket.subject) { if focus != .subject { subject = ticket.subject } }
-        .onChange(of: ticket.description) { if focus != .description { restoreDescription() } }
         .onChange(of: focus) { old, _ in commit(old) }
     }
 
+    /// Read-only (the customer's words) but selectable to copy.
     @ViewBuilder
     private var descriptionView: some View {
-        let text = ticket.description ?? ""
-        if focus == .description || (text.isEmpty && canEdit) {
-            TextField("Beschreibung hinzufügen…", text: $description, axis: .vertical)
-                .font(.body15)
-                .foregroundStyle(Palette.inkSoft)
-                .focused($focus, equals: .description)
-                .lineLimit(1 ... 14)
-        } else if !text.isEmpty {
+        if let text = ticket.description, !text.isEmpty {
             RichBodyText(text: text, size: 15, name: userName)
-                .font(.body15)
-                .foregroundStyle(Palette.inkSoft)
-                .tint(Palette.ink)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(.rect)
-                .onTapGesture { if canEdit { focus = .description } }
         }
     }
 
@@ -334,11 +319,6 @@ struct TicketPanelHeader: View {
 
     private func syncDrafts() {
         subject = ticket.subject
-        restoreDescription()
-    }
-
-    private func restoreDescription() {
-        (description, descriptionPicks) = MentionDraft.restoring(ticket.description ?? "", name: userName)
     }
 
     private func userName(_ id: String) -> String? {
@@ -351,9 +331,6 @@ struct TicketPanelHeader: View {
             let new = subject.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !new.isEmpty else { subject = ticket.subject; return }
             if new != ticket.subject { edit(TicketPatch(subject: new)) { $0.subject = new } }
-        case .description:
-            let new = descriptionPicks.serialized(description).trimmingCharacters(in: .whitespacesAndNewlines)
-            if new != (ticket.description ?? "") { edit(TicketPatch(description: new)) { $0.description = new } }
         case nil:
             break
         }
@@ -401,10 +378,18 @@ struct LinkedTasks: View {
                     }
                     .buttonStyle(.press)
                     .disabled(isCreating)
-                    .popup(isPresented: $projectMenu, edge: .trailing, width: 280) {
-                        PopupList(title: "In Projekt anlegen", options: projects, isSelected: { _ in false }, label: \.name) { project in
+                    .popup(isPresented: $projectMenu, edge: .trailing, width: 320) {
+                        SearchPicker(
+                            items: projects,
+                            isSelected: { _ in false },
+                            title: \.name,
+                            searchText: \.key,
+                            placeholder: "In Projekt anlegen …",
+                            emptyText: "Kein Projekt gefunden"
+                        ) { project in
                             Circle().fill(Color(css: project.color)).frame(width: 8, height: 8).frame(width: 18)
-                        } select: { project in
+                        } pick: { project in
+                            guard let project else { return }
                             projectMenu = false
                             convert(into: project)
                         }
@@ -514,11 +499,7 @@ struct TicketConversation: View {
                     Spacer(minLength: 6)
                     Text(date(message)).font(.geist(12.5)).foregroundStyle(Palette.secondary)
                 }
-                RichBodyText(text: message.body, size: 14.5) { user($0)?.name }
-                    .font(.geist(14.5))
-                    .foregroundStyle(Palette.inkSoft)
-                    .tint(Palette.ink)
-                    .textSelection(.enabled)
+                RichBodyText(text: message.body, size: 14.5, name: { user($0)?.name })
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if let files = message.attachments, !files.isEmpty {
                     AttachmentGrid(attachments: files, tileSize: 64).padding(.top, 4)

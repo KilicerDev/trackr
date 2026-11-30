@@ -180,8 +180,8 @@ struct EventBlockCard: View {
         .padding(.horizontal, 9)
         .padding(.vertical, duration < 45 ? 4 : 7)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Color(hex: 0xDCE6F3), in: .rect(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color(hex: 0xC6D4EA)))
+        .background(Palette.pastel(0xDCE6F3, hue: 0x5B7FDB), in: .rect(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.dynamic(light: Color(hex: 0xC6D4EA), dark: Color(hex: 0x5B7FDB, opacity: 0.4))))
     }
 }
 

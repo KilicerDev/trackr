@@ -5,6 +5,10 @@
 //  app on purpose: once this app ships under the old bundle ID as an
 //  update, existing users stay signed in.
 //
+//  Always the data-protection (iOS-style) keychain: the default on iOS,
+//  and on the Mac (Catalyst) it needs the keychain-access-groups
+//  entitlement in Trackr.macos.entitlements.
+//
 
 import Foundation
 import OSLog
@@ -19,6 +23,7 @@ enum KeychainStore {
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: host.absoluteString,
+            kSecUseDataProtectionKeychain as String: true,
             kSecReturnData as String: true,
             kSecMatchLimit as String: kSecMatchLimitOne,
         ]
@@ -39,6 +44,7 @@ enum KeychainStore {
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: host.absoluteString,
+            kSecUseDataProtectionKeychain as String: true,
         ]
         let deleted = SecItemDelete(base as CFDictionary)
         if deleted != errSecSuccess, deleted != errSecItemNotFound {
