@@ -66,9 +66,12 @@ extension Color {
         self = .dynamic(light: Color(hex: light), dark: Color(hex: dark))
     }
 
-    static func dynamic(light: Color, dark: Color) -> Color {
+    /// Nonisolated on purpose: SwiftUI resolves colors on its async render
+    /// thread (e.g. during transitions), and a closure inheriting the
+    /// target's default MainActor isolation traps there at runtime.
+    nonisolated static func dynamic(light: Color, dark: Color) -> Color {
         let light = UIColor(light), dark = UIColor(dark)
-        return Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? dark : light })
+        return Color(uiColor: UIColor { @Sendable traits in traits.userInterfaceStyle == .dark ? dark : light })
     }
 
     init(hex: UInt32, opacity: Double = 1) {
